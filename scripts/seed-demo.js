@@ -29,7 +29,7 @@ for (const provider of ['maribank', 'cimb']) {
   const now = new Date();
   const account = await ensureAccount(provider);
   const totalUpTo = async (time) => {
-    const credits = await BankTransaction.find({ accountId: account._id, direction: 'in', periodKey: periodKeyOf(time), receiptAt: { $lte: time } }).lean();
+    const credits = await BankTransaction.find({ accountId: account._id, direction: 'in', voidedAt: null, periodKey: periodKeyOf(time), receiptAt: { $lte: time } }).lean();
     return credits.reduce((sum, credit) => sum + credit.amountMinor, 0);
   };
   // Finish any earlier month first, one month at a time, exactly as a person must.

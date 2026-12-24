@@ -1,0 +1,125 @@
+<% if (review) {
+  const problem = (name) => (form === name ? error : null);
+  const typed = (name, field) => (form === name ? values[field] || '' : '');
+  const { credits, allocation, refunds, open } = review;
+  const hidden = `<input type="hidden" name="_csrf" value="${csrfToken}"><input type="hidden" name="version" value="${payment.version}">`;
+  const creditText = (credit) => `${formatMoney(credit.amountMinor, credit.currency)} on ${formatDate(credit.receiptAt)}${credit.bankReference ? `, reference ${credit.bankReference}` : ', no reference'}`;
+%>
+<% if (allocation) { %><section class="stack narrow">
+  <h2>Bank money behind this payment</h2>
+  <dl class="facts">
+    <div><dt>Credit</dt><dd><%= creditText(allocation.credit) %></dd></div>
+    <div><dt>Verified</dt><dd><%= formatDate(payment.verifiedAt) %></dd></div>
+  </dl>
+</section><% } %>
+
+<% if (review.reviewing) { const { assessment } = review; const extraFindings = assessment.findings.filter((item) => item.rule === 'REVIEW'); %>
+<hr class="rule">
+<section class="stack" id="decide">
+  <h2>Decide</h2>
+  <% for (const item of extraFindings) { %><div class="notice"><%- icon('triangle-alert') %><p><%= item.message %></p></div><% } %>
+  <% if (can('payments.decide')) { %>
+  <form class="stack narrow" method="post" action="<%= base %>/approve">
+    <h3>Approve</h3>
+    <%- include('form-error', { error: problem('approve') }) %>
+    <%- hidden %>
+    <% if (assessment.risk === 'critical') { %>
+      <p>You cannot approve this payment. Its bank credit already belongs to another payment.</p>
+    <% } else if (!credits.matched && !credits.candidates.length) { %>
+      <p>No free bank credit of exactly <%= formatMoney(payment.amountMinor, payment.currency) %> is recorded. Look in the bank app. If the money is there, record it under <a href="/admin/limits">Bank limits</a> as "Not sure yet", then come back.</p>
+    <% } else { %>
+      <fieldset class="methods"><legend class="label">Which bank credit is this payment?</legend>
+        <% for (const credit of credits.matched ? [credits.matched] : credits.candidates) { %><label class="method"><input type="radio" name="credit" value="<%= credit._id %>" required <%= credits.matched || typed('approve', 'credit') === String(credit._id) ? 'checked' : '' %>><span><%= creditText(credit) %></span></label><% } %>
+      </fieldset>
+      <p class="muted small">Compare it with the bank app. Equal amounts can come from different people.</p>
+      <% if (review.extra) { %>
+      <div class="field"><label for="approve-reason">The checks found differences. Why do you still approve?</label><textarea id="approve-reason" name="reason" rows="3" minlength="10" maxlength="500" required><%= typed('approve', 'reason') %></textarea></div>
+      <%- include('code-field', { prefix: 'approve' }) %>
+      <% } %>
+      <div><button class="hp-button hp-button-primary" type="submit">Approve payment</button></div>
+    <% } %>
+  </form>
+  <hr class="rule">
+  <form class="stack narrow" method="post" action="<%= base %>/correct">
+    <h3>Ask for a better proof</h3>
+    <%- include('form-error', { error: problem('correct') }) %>
+    <%- hidden %>
+    <div class="field"><label for="correct-reason">What should the customer send? They will see this.</label><textarea id="correct-reason" name="reason" rows="3" minlength="10" maxlength="500" required><%= typed('correct', 'reason') %></textarea></div>
+    <div><button class="hp-button hp-button-secondary" type="submit">Ask the customer</button></div>
+  </form>
+  <hr class="rule">
+  <form class="stack narrow" method="post" action="<%= base %>/reject">
+    <h3>Reject</h3>
+    <%- include('form-error', { error: problem('reject') }) %>
+    <% if (credits.matched) { %><p>Bank money is matched to this payment, so it cannot be rejected. Approve it, then refund it if needed.</p><% } else { %>
+    <%- hidden %>
+    <div class="field"><label for="reject-reason">Why? The customer will see this.</label><textarea id="reject-reason" name="reason" rows="3" minlength="10" maxlength="500" required><%= typed('reject', 'reason') %></textarea></div>
+    <div><button class="hp-button hp-button-secondary" type="submit">Reject proof</button></div>
+    <% } %>
+  </form>
+  <% } else { %><p>A Payment Admin decides this payment.</p><% } %>
+</section><% } %>
+
+<% if (review.canReopen && can('payments.decide')) { %>
+<hr class="rule">
+<form class="stack narrow" method="post" action="<%= base %>/reopen">
+  <h2>Open for review again</h2>
+  <p class="muted">Use this when money arrived after the payment closed, or when a decision was wrong.</p>
+  <%- include('form-error', { error: problem('reopen') }) %>
+  <%- hidden %>
+  <div class="field"><label for="reopen-reason">Why?</label><textarea id="reopen-reason" name="reason" rows="3" minlength="10" maxlength="500" required><%= typed('reopen', 'reason') %></textarea></div>
+  <div><button class="hp-button hp-button-secondary" type="submit">Open for review</button></div>
+</form><% } %>
+
+<% if (refunds.length) { %><section class="stack">
+  <h2>Refunds</h2>
+  <div class="table-scroll" role="region" aria-label="Refunds" tabindex="0"><table>
+    <thead><tr><th scope="col">Requested</th><th scope="col">Status</th><th scope="col" class="num">Amount</th><th scope="col">To</th><th scope="col">Reason</th></tr></thead>
+    <tbody><% for (const refund of refunds) { %><tr><td><%= formatDate(refund.createdAt) %></td><td><%= ({ requested: 'Not sent yet', sent: 'Sent', cancelled: 'Cancelled' })[refund.state] %></td><td class="num"><%= formatMoney(refund.amountMinor, refund.currency) %></td><td><%= refund.destination %></td><td><%= refund.reason %></td></tr><% } %></tbody>
+  </table></div>
+</section><% } %>
+
+<% if (open && can('refunds.manage')) { %>
+<section class="stack" id="refund-open">
+  <h2>Finish the refund</h2>
+  <p>HelloPay does not send money. Send <%= formatMoney(open.amountMinor, open.currency) %> to <%= open.destination %> in the bank app, then record it under <a href="/admin/limits">Bank limits</a> as money out.</p>
+  <form class="stack narrow" method="post" action="<%= base %>/refunds/<%= open._id %>/sent">
+    <%- include('form-error', { error: problem('sent') }) %>
+    <%- hidden %>
+    <% if (review.transfers.length) { %>
+    <fieldset class="methods"><legend class="label">Which transfer sent it?</legend>
+      <% for (const transfer of review.transfers) { %><label class="method"><input type="radio" name="transfer" value="<%= transfer._id %>" required><span><%= creditText(transfer) %></span></label><% } %>
+    </fieldset>
+    <div><button class="hp-button hp-button-primary" type="submit">Confirm refund sent</button></div>
+    <% } else { %><p class="muted">No money-out entry of this exact amount is recorded yet.</p><% } %>
+  </form>
+  <form class="stack narrow" method="post" action="<%= base %>/refunds/<%= open._id %>/cancel">
+    <%- include('form-error', { error: problem('cancel') }) %>
+    <%- hidden %>
+    <div class="field"><label for="cancel-reason">Not sending it? Say why.</label><input id="cancel-reason" name="reason" minlength="10" maxlength="500" required value="<%= typed('cancel', 'reason') %>"></div>
+    <div><button class="hp-button hp-button-secondary" type="submit">Cancel this refund</button></div>
+  </form>
+</section><% } %>
+
+<% if (review.canRefund && can('refunds.manage')) { %>
+<hr class="rule">
+<form class="stack narrow" method="post" action="<%= base %>/refunds">
+  <h2>Refund</h2>
+  <p class="muted">This records a refund for you to send in the bank app. It does not free up the monthly limit.</p>
+  <%- include('form-error', { error: problem('refund') }) %>
+  <%- hidden %>
+  <div class="field"><label for="refund-amount">Amount (<%= payment.currency %>), at most <%= formatMoney(review.leftMinor, payment.currency) %></label><input id="refund-amount" name="amount" inputmode="decimal" required value="<%= form === 'refund' ? values.amount : plainMoney(review.leftMinor) %>"></div>
+  <div class="field"><label for="refund-to">Bank and last 4 digits of the account that paid</label><input id="refund-to" name="destination" maxlength="80" required value="<%= typed('refund', 'destination') %>"></div>
+  <div class="field"><label for="refund-reason">Reason</label><textarea id="refund-reason" name="reason" rows="3" minlength="10" maxlength="500" required><%= typed('refund', 'reason') %></textarea></div>
+  <%- include('code-field', { prefix: 'refund' }) %>
+  <div><button class="hp-button hp-button-primary" type="submit">Request refund</button></div>
+</form><% } %>
+<% } %>
+
+<section class="stack">
+  <h2>History</h2>
+  <div class="table-scroll" role="region" aria-label="History" tabindex="0"><table>
+    <thead><tr><th scope="col">Time</th><th scope="col">Status</th><th scope="col">By</th><% if (review) { %><th scope="col">Reason</th><% } %></tr></thead>
+    <tbody><% for (const event of events) { %><tr><td><%= formatDate(event.createdAt) %></td><td><%= STATE_DISPLAY[event.toState].label %></td><td><%= ({ user: 'Staff', customer: 'Customer', project: 'Project', system: 'HelloPay' })[event.actorType] || event.actorType %></td><% if (review) { %><td><%= event.reason || '' %></td><% } %></tr><% } %></tbody>
+  </table></div>
+</section>

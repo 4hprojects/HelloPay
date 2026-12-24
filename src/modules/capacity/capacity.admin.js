@@ -2,12 +2,13 @@ import express from 'express';
 import mongoose from 'mongoose';
 import { AppError, notFound } from '../../lib/errors.js';
 import { parseMoney, plainMoney } from '../../lib/money.js';
-import { requirePermission, requireRecentAuth } from '../../middleware/auth.js';
+import { requirePermission, requireRecentAuth, requireRecentAuthFor } from '../../middleware/auth.js';
+import { confirmCode } from '../auth/auth.service.js';
 import { Payment } from '../payments/payment.model.js';
 import { actorOf } from '../projects/project.admin.js';
 import { ADAPTERS } from '../providers/providers.js';
 import { BankReconciliation, BankTransaction, CheckoutReservation, CLASSIFICATIONS, OPEN_STATES, POLICY_CAP_MINOR } from './capacity.model.js';
-import { capacityOf, classifyCredit, describeCapacity, recordTransaction, reconcile, updateAccount } from './capacity.service.js';
+import { capacityOf, classifyCredit, describeCapacity, recordTransaction, reconcile, updateAccount, voidTransaction } from './capacity.service.js';
 import { parseManilaTime, periodStart, toManilaInput } from './period.js';
 
 const BANKS = Object.keys(ADAPTERS).filter((provider) => ADAPTERS[provider].kind === 'manual_qr');
@@ -61,7 +62,7 @@ export function createCapacityAdminRouter() {
       CheckoutReservation.find({ accountId, state: { $in: OPEN_STATES } }).sort({ _id: 1 }).limit(100).lean(),
     ]);
     // Unexplained credits block releases, so always list them, however old.
-    const unexplained = await BankTransaction.find({ accountId, direction: 'in', classification: 'unknown' }).sort({ receiptAt: 1 }).limit(50).lean();
+    const unexplained = await BankTransaction.find({ accountId, direction: 'in', classification: 'unknown', voidedAt: null }).sort({ receiptAt: 1 }).limit(50).lean();
     const payments = await Payment.find({ _id: { $in: open.map((item) => item.paymentId) } }).select('publicId state').lean();
     res.status(error?.status ?? 200).render('admin/limit', {
       title: `${bank.name} limits`,
@@ -93,7 +94,8 @@ export function createCapacityAdminRouter() {
     }
     res.redirect(303, `/admin/limits/${req.params.bank}`);
   };
-  const forFinance = [requirePermission('reconciliation.manage'), requireRecentAuth];
+  const bankPage = requireRecentAuthFor((req) => `/admin/limits/${req.params.bank}`);
+  const forFinance = [requirePermission('reconciliation.manage'), bankPage];
 
   router.get('/:bank', requireRecentAuth, (req, res) => renderBank(req, res));
 
@@ -129,6 +131,22 @@ export function createCapacityAdminRouter() {
     return classifyCredit(req.params.bank, req.params.id, { classification, paymentId: String(req.body.paymentId ?? '') }, actorOf(req));
   }));
 
+  router.post('/:bank/transactions/:id/remove', ...forFinance, change('remove', async (req) => {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      throw notFound();
+    }
+    await voidTransaction(req.params.bank, req.params.id, { reason: req.body.reason, codeConfirmed: await confirmCode(req) }, actorOf(req));
+  }));
+
+  router.get('/:bank/transactions/:id/remove', ...forFinance, async (req, res) => {
+    const bank = await summaryOf(req.params.bank);
+    const entry = mongoose.isValidObjectId(req.params.id) ? await BankTransaction.findOne({ _id: req.params.id, accountId: bank.account._id, voidedAt: null }).lean() : null;
+    if (!entry) {
+      throw notFound('That entry does not exist or is already removed.');
+    }
+    res.render('admin/remove-entry', { title: 'Remove a bank entry', bank, entry });
+  });
+
   router.post('/:bank/checks', ...forFinance, change('check', (req) => {
     const now = new Date();
     const minute = readTime(req.body.coveredThrough);
@@ -137,7 +155,7 @@ export function createCapacityAdminRouter() {
     return reconcile(req.params.bank, { coveredThrough, statementGrossMinor: parseMoney(req.body.total, ANY_AMOUNT) }, actorOf(req), now);
   }));
 
-  router.post('/:bank/settings', requirePermission('methods.manage'), requireRecentAuth, change('settings', (req) =>
+  router.post('/:bank/settings', requirePermission('methods.manage'), bankPage, change('settings', (req) =>
     updateAccount(
       req.params.bank,
       {

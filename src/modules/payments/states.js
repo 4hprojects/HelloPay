@@ -6,7 +6,7 @@ export const TRANSITIONS = Object.freeze({
   processing: ['pending_manual_verification', 'review_required'],
   pending_manual_verification: ['review_required', 'verified', 'correction_required', 'rejected'],
   review_required: ['pending_manual_verification', 'verified', 'correction_required', 'rejected'],
-  correction_required: ['proof_submitted', 'rejected'],
+  correction_required: ['proof_submitted', 'review_required', 'rejected'],
   // Money may arrive after a session closes, so closed sessions can still enter review.
   expired: ['review_required'],
   cancelled: ['review_required'],

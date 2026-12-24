@@ -3,6 +3,7 @@ import { config } from '../../config/index.js';
 import { decrypt, encrypt, randomToken, sha256 } from '../../lib/crypto.js';
 import { withTransaction } from '../../lib/database.js';
 import { AppError, isDuplicateKey, notFound } from '../../lib/errors.js';
+import { TransactionAllocation } from './allocation.model.js';
 import { Payment, PaymentEvent } from './payment.model.js';
 import { canTransition } from './states.js';
 
@@ -106,12 +107,12 @@ export async function createPayment({ project, input, requestHash, idempotencyKe
  * The version check makes parallel changes fail instead of overwriting each other.
  */
 export async function transition(payment, toState, { actor, reason, set = {} }, session) {
-  if (toState === 'verified') {
-    // Approval must allocate an actual bank credit. That ledger arrives in HP-07.
-    throw new AppError(409, 'VERIFICATION_UNAVAILABLE', 'Payments cannot be verified before reconciliation exists.');
-  }
   if (!canTransition(payment.state, toState)) {
     throw new AppError(409, 'INVALID_STATE', 'This payment can no longer be changed that way.');
+  }
+  // Whoever calls this, a payment is never verified without an allocated bank credit.
+  if (toState === 'verified' && !(await TransactionAllocation.exists({ paymentId: payment._id }).session(session ?? null))) {
+    throw new AppError(409, 'NO_ALLOCATION', 'A payment cannot be verified without an actual bank credit.');
   }
   const updated = await Payment.findOneAndUpdate(
     { _id: payment._id, version: payment.version, state: payment.state },

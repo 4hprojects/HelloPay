@@ -3,6 +3,7 @@ import { withTransaction } from '../../lib/database.js';
 import { AppError, isDuplicateKey } from '../../lib/errors.js';
 import { formatMoney } from '../../lib/present.js';
 import { writeAudit } from '../audit/audit.js';
+import { TransactionAllocation } from '../payments/allocation.model.js';
 import { Payment } from '../payments/payment.model.js';
 import { expireIfDue } from '../payments/payment.service.js';
 import {
@@ -17,6 +18,7 @@ import {
   ReceivingAccount,
 } from './capacity.model.js';
 import { periodKeyOf, periodStart } from './period.js';
+import { Refund } from '../review/refund.model.js';
 import { referenceKeyOf } from '../validation/reference.js';
 
 const refuse = (status, code, message) => new AppError(status, code, message);
@@ -31,6 +33,7 @@ export function isFresh(account, now) {
   const through = account.reconciledThrough;
   return (
     Boolean(through) &&
+    !account.needsCheck &&
     now - through <= account.staleHours * 60 * 60_000 &&
     through >= periodStart(periodKeyOf(now))
   );
@@ -185,7 +188,7 @@ export async function markPending({ payment, account, now }, session) {
 }
 
 /** Replace a payment's open amount with the actual credit. This counts money; it does not verify the payment. */
-async function matchCredit(transaction, paymentPublicId, session) {
+export async function matchCredit(transaction, paymentPublicId, session) {
   const payment = await Payment.findOne({ environment: config.environment, publicId: String(paymentPublicId ?? '').trim().toUpperCase() }).session(session);
   const reservations = payment
     ? await CheckoutReservation.find({ paymentId: payment._id, accountId: transaction.accountId }).sort({ _id: -1 }).session(session)
@@ -230,7 +233,7 @@ export async function recordTransaction(provider, input, actor, now = new Date()
   try {
     return await withTransaction(async (session) => {
       if (!referenceKey && !confirmedDistinct) {
-        const similar = await BankTransaction.exists({ accountId: account._id, direction, amountMinor, receiptAt }).session(session);
+        const similar = await BankTransaction.exists({ accountId: account._id, direction, amountMinor, receiptAt, voidedAt: null }).session(session);
         if (similar) {
           throw refuse(409, 'POSSIBLE_DUPLICATE', 'The same amount at the same time is already recorded. Add the bank reference, or confirm that this is a different transfer.');
         }
@@ -270,8 +273,8 @@ export async function classifyCredit(provider, transactionId, { classification, 
   const account = await ensureAccount(provider);
   await withTransaction(async (session) => {
     const transaction = await BankTransaction.findOneAndUpdate(
-      { _id: transactionId, accountId: account._id, direction: 'in', classification: 'unknown' },
-      { $set: { classification } },
+      { _id: transactionId, accountId: account._id, direction: 'in', classification: 'unknown', voidedAt: null },
+      { $set: { classification }, $inc: { version: 1 } },
       { session, returnDocument: 'after', runValidators: true },
     );
     if (!transaction) {
@@ -287,10 +290,68 @@ export async function classifyCredit(provider, transactionId, { classification, 
   });
 }
 
+/** Put a payment's amount back as open when the credit matched to it turns out to be a wrong entry. */
+async function unmatchCredit(transaction, now, session) {
+  const reservation = await CheckoutReservation.findOne({ bankTransactionId: transaction._id }).session(session);
+  if (!reservation) {
+    return;
+  }
+  const payment = await Payment.findById(reservation.paymentId).session(session);
+  const otherActive = await CheckoutReservation.exists({ paymentId: payment._id, state: 'active' }).session(session);
+  const state = payment.proofAttempts > 0 ? 'pending' : otherActive ? 'held' : 'active';
+  const periodKey = periodKeyOf(now);
+  await adjust(transaction.accountId, periodKey, { [counterOf(state)]: reservation.amountMinor }, session);
+  await CheckoutReservation.updateOne({ _id: reservation._id }, { $set: { state, periodKey, bankTransactionId: null, closedAt: null } }, { session });
+}
+
+/**
+ * Remove a mistyped entry from the totals. The entry stays visible with the reason.
+ * New checkouts close until the bank's own total agrees again, so this cannot be used to make room.
+ */
+export async function voidTransaction(provider, transactionId, { reason, codeConfirmed }, actor, now = new Date()) {
+  const note = String(reason ?? '').trim();
+  if (note.length < 10 || note.length > 500) {
+    throw refuse(422, 'REASON_REQUIRED', 'Say what was wrong with the entry: 10 to 500 characters.');
+  }
+  if (!codeConfirmed) {
+    throw refuse(422, 'CODE_REQUIRED', 'Enter a new code from your authenticator app.');
+  }
+  const account = await ensureAccount(provider);
+  await ensurePeriod(account._id, now);
+  await withTransaction(async (session) => {
+    const entry = await BankTransaction.findOneAndUpdate(
+      { _id: transactionId, accountId: account._id, voidedAt: null },
+      { $set: { voidedAt: now, voidedBy: actor.actorId, voidReason: note, referenceKey: null }, $inc: { version: 1 } },
+      { session, returnDocument: 'after' },
+    );
+    if (!entry) {
+      throw refuse(409, 'ALREADY_REMOVED', 'That entry is already removed. Refresh the page.');
+    }
+    const used =
+      (await TransactionAllocation.exists({ bankTransactionId: entry._id }).session(session)) ||
+      (await Refund.exists({ bankTransactionId: entry._id }).session(session));
+    if (used) {
+      throw refuse(409, 'ENTRY_IN_USE', 'A verified payment or a refund stands on this entry, so it cannot be removed.');
+    }
+    await adjust(account._id, entry.periodKey, { [entry.direction === 'in' ? 'grossMinor' : 'outgoingMinor']: -entry.amountMinor }, session);
+    if (entry.direction === 'in') {
+      await unmatchCredit(entry, now, session);
+      const current = await ReceivingAccount.findById(account._id).session(session);
+      const before = new Date(entry.receiptAt.getTime() - 1);
+      const reconciledThrough = current.reconciledThrough && current.reconciledThrough > before ? before : current.reconciledThrough;
+      await ReceivingAccount.updateOne({ _id: account._id }, { $set: { needsCheck: true, reconciledThrough } }, { session });
+    }
+    await writeAudit(
+      { ...actor, action: 'capacity.void', entityType: 'bank_transaction', entityId: String(entry._id), before: { provider, direction: entry.direction, amountMinor: entry.amountMinor, periodKey: entry.periodKey, classification: entry.classification }, reason: note },
+      session,
+    );
+  });
+}
+
 async function totalsFor(accountId, periodKey, session) {
   // One at a time: a transaction session does not support parallel reads.
   const [gross] = await BankTransaction.aggregate([
-    { $match: { accountId, periodKey, direction: 'in' } },
+    { $match: { accountId, periodKey, direction: 'in', voidedAt: null } },
     { $group: { _id: null, total: { $sum: '$amountMinor' } } },
   ]).session(session);
   const open = await CheckoutReservation.find({ accountId, periodKey, state: { $in: OPEN_STATES } }).session(session).lean();
@@ -335,7 +396,7 @@ export async function reconcile(provider, { coveredThrough, statementGrossMinor 
     }
 
     const [recorded] = await BankTransaction.aggregate([
-      { $match: { accountId: account._id, periodKey, direction: 'in', receiptAt: { $lte: coveredThrough } } },
+      { $match: { accountId: account._id, periodKey, direction: 'in', voidedAt: null, receiptAt: { $lte: coveredThrough } } },
       { $group: { _id: null, total: { $sum: '$amountMinor' } } },
     ]).session(session);
     const recordedMinor = recorded?.total ?? 0;
@@ -348,7 +409,7 @@ export async function reconcile(provider, { coveredThrough, statementGrossMinor 
 
     const candidates = await CheckoutReservation.find(ended).session(session).lean();
     const payments = await Payment.find({ _id: { $in: candidates.map((item) => item.paymentId) } }).session(session).lean();
-    const unexplained = await BankTransaction.find({ accountId: account._id, direction: 'in', classification: 'unknown' }).session(session).lean();
+    const unexplained = await BankTransaction.find({ accountId: account._id, direction: 'in', classification: 'unknown', voidedAt: null }).session(session).lean();
     const stateOf = new Map(payments.map((payment) => [String(payment._id), payment.state]));
     const releasable = candidates.filter((item) => {
       const state = stateOf.get(String(item.paymentId));
@@ -369,9 +430,9 @@ export async function reconcile(provider, { coveredThrough, statementGrossMinor 
     // unless another bank still holds room for the same payment.
     const paymentIds = releasable.map((item) => item.paymentId);
     const stillOpen = await CheckoutReservation.distinct('paymentId', { paymentId: { $in: paymentIds }, state: { $in: OPEN_STATES } }).session(session);
-    await Payment.updateMany({ _id: { $in: paymentIds, $nin: stillOpen }, state: 'expired' }, { $set: { holdsOrder: false } }, { session });
+    await Payment.updateMany({ _id: { $in: paymentIds, $nin: stillOpen }, state: { $in: ['expired', 'rejected'] } }, { $set: { holdsOrder: false } }, { session });
 
-    await ReceivingAccount.updateOne({ _id: account._id }, { $set: { reconciledThrough: coveredThrough } }, { session });
+    await ReceivingAccount.updateOne({ _id: account._id }, { $set: { reconciledThrough: coveredThrough, needsCheck: false } }, { session });
     const [record] = await BankReconciliation.create(
       [{ accountId: account._id, periodKey, coveredThrough, statementGrossMinor, releasedCount: ids.length, releasedMinor, actorId: actor.actorId }],
       { session },

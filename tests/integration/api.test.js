@@ -155,7 +155,7 @@ test('state changes: one parallel winner, no verification, and history is append
   ]);
   await assert.rejects(PaymentEvent.deleteOne({ _id: events[0]._id }), /append-only/);
   payment.state = 'review_required';
-  await assert.rejects(transition(payment, 'verified', { actor }), { code: 'VERIFICATION_UNAVAILABLE' });
+  await assert.rejects(transition(payment, 'verified', { actor }), { code: 'NO_ALLOCATION' });
 });
 
 test('methods show availability without private bank details', async () => {

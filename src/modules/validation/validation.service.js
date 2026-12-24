@@ -58,6 +58,7 @@ async function findCredits(payment, proof, parsed, session) {
     accountId,
     direction: 'in',
     classification: 'unknown',
+    voidedAt: null,
     amountMinor: payment.amountMinor,
     currency: payment.currency,
     receiptAt: { $gte: new Date(payment.qrShownAt.getTime() - EARLY_MS) },

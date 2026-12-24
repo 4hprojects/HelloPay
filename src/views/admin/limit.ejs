@@ -39,7 +39,7 @@ const kindLabel = { checkout: 'HelloPay checkout', external: 'Something else', u
 <hr class="rule">
 <form class="stack narrow" method="post" action="<%= base %>/transactions" id="transaction">
   <h2>Record money in or out</h2>
-  <p class="muted">Record every credit the bank shows, including ones that have nothing to do with HelloPay. Entries cannot be edited or deleted, so check the amount first. Matching money to a payment does not verify that payment.</p>
+  <p class="muted">Record every credit the bank shows, including ones that have nothing to do with HelloPay. Entries cannot be edited, so check the amount first. Matching money to a payment does not verify that payment.</p>
   <% if (form === 'transaction') { %><%- include('../partials/form-error', { error }) %><% } %>
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
   <div class="field"><label for="direction">Direction</label><select id="direction" name="direction"><option value="in">Money in</option><option value="out" <%= t.direction === 'out' ? 'selected' : '' %>>Money out</option></select></div>
@@ -73,9 +73,10 @@ const kindLabel = { checkout: 'HelloPay checkout', external: 'Something else', u
 </section>
 <section class="stack">
   <h2>Recorded money</h2>
+  <% if (form === 'remove') { %><%- include('../partials/form-error', { error }) %><% } %>
   <div class="table-scroll" role="region" aria-label="Recorded money" tabindex="0"><% if (!transactions.length) { %><p class="empty">Nothing recorded yet.</p><% } else { %><table>
-    <thead><tr><th scope="col">Bank time</th><th scope="col">Direction</th><th scope="col" class="num">Amount</th><th scope="col">For</th><th scope="col">Reference</th><th scope="col">Note</th></tr></thead>
-    <tbody><% for (const item of transactions) { %><tr><td><%= formatDate(item.receiptAt) %></td><td><%= item.direction === 'in' ? 'In' : 'Out' %></td><td class="num"><%= formatMoney(item.amountMinor, item.currency) %></td><td><%= item.direction === 'in' ? kindLabel[item.classification] : 'Money out' %></td><td class="mono"><%= item.bankReference || '' %></td><td><%= item.note || '' %></td></tr><% } %></tbody>
+    <thead><tr><th scope="col">Bank time</th><th scope="col">Direction</th><th scope="col" class="num">Amount</th><th scope="col">For</th><th scope="col">Reference</th><th scope="col">Note</th><% if (finance) { %><th scope="col">Action</th><% } %></tr></thead>
+    <tbody><% for (const item of transactions) { %><tr><td><%= formatDate(item.receiptAt) %></td><td><%= item.direction === 'in' ? 'In' : 'Out' %></td><td class="num"><%= formatMoney(item.amountMinor, item.currency) %></td><td><%= item.direction === 'in' ? kindLabel[item.classification] : 'Money out' %></td><td class="mono"><%= item.bankReference || '' %></td><td><%= item.note || '' %><% if (item.voidedAt) { %> <strong>Removed <%= formatDate(item.voidedAt) %>:</strong> <%= item.voidReason %><% } %></td><% if (finance) { %><td><% if (!item.voidedAt) { %><a href="<%= base %>/transactions/<%= item._id %>/remove">Remove<span class="visually-hidden"> <%= formatMoney(item.amountMinor, item.currency) %> <%= item.bankReference || '' %></span></a><% } %></td><% } %></tr><% } %></tbody>
   </table><% } %></div>
 </section>
 <section class="stack">

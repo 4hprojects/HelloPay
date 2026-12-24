@@ -1,0 +1,13 @@
+<% const riskLabel = { low: ['review', 'No differences'], medium: ['pending', 'Check details'], high: ['error', 'Differences'], critical: ['error', 'Credit already used'] }; %>
+<%- include('../partials/admin-start', { title, section: '/admin/review' }) %>
+<h1>Verification queue</h1>
+<p class="muted">Payments that wait for a person, longest wait first. Approve only when the money is in the bank.</p>
+<div class="table-scroll" role="region" aria-label="Verification queue" tabindex="0">
+  <% if (!rows.length) { %><p class="empty">Nothing waits for a decision.</p><% } else { %><table>
+  <thead><tr><th scope="col">Payment ID</th><th scope="col">Receipt checks</th><th scope="col">Bank money</th><th scope="col" class="num">Amount</th><th scope="col">Project</th><th scope="col">Waiting since</th></tr></thead>
+  <tbody><% for (const { payment, risk, money, projectName } of rows) { %>
+    <tr><td class="mono"><a href="/admin/payments/<%= payment.publicId %>"><%= payment.publicId %></a></td><td><span class="label tone-<%= riskLabel[risk][0] %>"><%= riskLabel[risk][1] %></span></td><td><%= money === 'matched' ? 'Matched' : money ? `${money} possible` : 'Not recorded' %></td><td class="num"><%= formatMoney(payment.amountMinor, payment.currency) %></td><td><%= projectName %></td><td><%= formatDate(payment.updatedAt) %></td></tr>
+  <% } %></tbody></table><% } %>
+</div>
+<% if (total > rows.length) { %><p>Showing <%= rows.length %> of <%= total %>. The rest appear as you decide these.</p><% } %>
+<%- include('../partials/admin-end') %>

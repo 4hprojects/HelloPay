@@ -30,11 +30,12 @@ const CURRENCY = { PHP: 'PHP', P: 'PHP', '₱': 'PHP', USD: 'USD', US$: 'USD' };
 const FAILED = /\b(?:failed|unsuccessful|declined|rejected|cancelled|canceled|reversed|not completed|hindi (?:natuloy|nagtagumpay))\b/i;
 const PENDING = /\b(?:pending|processing|in progress|scheduled|on hold)\b/i;
 const SUCCESS = /\b(?:success|successful|successfully|completed|sent|received|matagumpay)\b/i;
+const MAX_LINE = 300; // no receipt line is this long, and pattern matching slows down sharply on long ones
 const MAX_STATUS_WORDS = 6; // longer lines are help text, such as "If your transfer failed, contact us"
 
 function readLines(lines) {
   const items = lines.map((line) => {
-    const text = line.text.trim();
+    const text = line.text.trim().slice(0, MAX_LINE);
     for (const [label, pattern] of LABELS) {
       const match = pattern.exec(text);
       if (match) {
@@ -202,7 +203,7 @@ function readParties(items, warnings) {
 }
 
 function readStatus(lines, warnings) {
-  const short = lines.map((line) => line.text).filter((text) => text.split(/\s+/).length <= MAX_STATUS_WORDS);
+  const short = lines.map((line) => line.text.slice(0, MAX_LINE)).filter((text) => text.split(/\s+/).length <= MAX_STATUS_WORDS);
   const says = (pattern) => short.some((text) => pattern.test(text));
   const status = says(FAILED) ? 'failed' : says(PENDING) ? 'pending' : says(SUCCESS) ? 'success' : null;
   if (!status) {

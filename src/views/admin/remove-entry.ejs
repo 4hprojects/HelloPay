@@ -1,0 +1,16 @@
+<%- include('../partials/admin-start', { title, section: '/admin/limits' }) %>
+<div class="stack"><a href="/admin/limits/<%= bank.provider %>"><%= bank.name %></a><h1>Remove a bank entry</h1></div>
+<dl class="facts narrow">
+  <div><dt>Direction</dt><dd><%= entry.direction === 'in' ? 'Money in' : 'Money out' %></dd></div>
+  <div><dt>Amount</dt><dd class="hp-amount"><%= formatMoney(entry.amountMinor, entry.currency) %></dd></div>
+  <div><dt>Bank time</dt><dd><%= formatDate(entry.receiptAt) %></dd></div>
+  <div><dt>Reference</dt><dd class="mono"><%= entry.bankReference || 'None' %></dd></div>
+</dl>
+<form class="stack narrow" method="post" action="/admin/limits/<%= bank.provider %>/transactions/<%= entry._id %>/remove">
+  <p>Only remove an entry that was typed wrong. It stays in the list with your reason, and stops counting.<% if (entry.direction === 'in') { %> New checkouts close for this bank until you confirm the bank check again.<% } %></p>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <div class="field"><label for="remove-reason">What was wrong?</label><textarea id="remove-reason" name="reason" rows="3" minlength="10" maxlength="500" required></textarea></div>
+  <%- include('../partials/code-field', { prefix: 'remove' }) %>
+  <div><button class="hp-button hp-button-primary" type="submit">Remove entry</button></div>
+</form>
+<%- include('../partials/admin-end') %>

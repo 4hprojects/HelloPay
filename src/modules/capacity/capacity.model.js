@@ -21,6 +21,8 @@ const accountSchema = new mongoose.Schema(
     paused: { type: Boolean, default: false },
     // Every incoming credit up to this moment is recorded. Null means never reconciled.
     reconciledThrough: { type: Date, default: null },
+    // Set when a recorded credit is removed: closed until the bank's own total agrees again.
+    needsCheck: { type: Boolean, default: false },
     version: { type: Number, default: 1 },
   },
   { collection: 'receiving_accounts', timestamps: true, versionKey: false },
@@ -31,7 +33,7 @@ const periodSchema = new mongoose.Schema(
   {
     accountId: id({ immutable: true }),
     periodKey: { type: String, required: true, immutable: true },
-    grossMinor: minor({ default: 0 }), // actual incoming credits; never decreases
+    grossMinor: minor({ default: 0 }), // actual incoming credits; only removing a mistyped entry lowers it
     outgoingMinor: minor({ default: 0 }), // refunds and withdrawals, for information only
     pendingMinor: minor({ default: 0 }), // proof sent, credit not matched yet
     reservedMinor: minor({ default: 0 }), // QR shown, no proof yet
@@ -81,12 +83,17 @@ const transactionSchema = new mongoose.Schema(
     receiptAt: { type: Date, required: true, immutable: true },
     periodKey: { type: String, required: true, immutable: true },
     bankReference: { type: String, default: null, immutable: true }, // as the bank shows it
-    referenceKey: { type: String, default: null, immutable: true }, // normalized, for duplicate checks
+    referenceKey: { type: String, default: null }, // normalized, for duplicate checks; cleared when voided
     note: { type: String, maxlength: 300, default: null, immutable: true },
     source: { type: String, enum: ['manual'], default: 'manual', immutable: true },
     recordedBy: { type: String, required: true, immutable: true },
-    // The only part that may change, and only from "unknown".
+    // Changes only from "unknown".
     classification: { type: String, enum: CLASSIFICATIONS, required: true },
+    // A mistyped entry stays on record, marked as removed, and no longer counts.
+    voidedAt: { type: Date, default: null },
+    voidedBy: { type: String, default: null },
+    voidReason: { type: String, maxlength: 500, default: null },
+    version: { type: Number, default: 1 },
   },
   { collection: 'bank_transactions', timestamps: true, versionKey: false },
 );
@@ -106,7 +113,8 @@ const reconciliationSchema = new mongoose.Schema(
   },
   { collection: 'bank_reconciliations', timestamps: { createdAt: true, updatedAt: false }, versionKey: false },
 );
-reconciliationSchema.index({ accountId: 1, coveredThrough: 1 }, { unique: true });
+// Not unique: after a correction the same moment is checked again.
+reconciliationSchema.index({ accountId: 1, coveredThrough: 1, createdAt: 1 });
 reconciliationSchema.plugin(appendOnly);
 
 export const ReceivingAccount = mongoose.model('ReceivingAccount', accountSchema);

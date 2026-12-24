@@ -85,12 +85,17 @@ export const requirePermission =
   };
 
 /** Sensitive changes need a password and code entered in the last 10 minutes. */
-export function requireRecentAuth(req, res, next) {
+export const requireRecentAuth = (req, res, next) => demandRecentAuth(req, res, next, '/admin');
+
+/** The same check for forms: after signing in again the user is back on the form's page. */
+export const requireRecentAuthFor = (pageOf) => (req, res, next) => demandRecentAuth(req, res, next, pageOf(req));
+
+function demandRecentAuth(req, res, next, formPage) {
   if (Date.now() - req.session.auth.verifiedAt < RECENT_AUTH_MS) {
     next();
     return;
   }
-  // A form post cannot be replayed after the redirect, so return to the overview.
-  req.session.returnTo = req.method === 'GET' ? req.originalUrl : '/admin';
+  // A form post cannot be replayed after the redirect, so return to a page.
+  req.session.returnTo = req.method === 'GET' ? req.originalUrl : formPage;
   res.redirect(303, '/admin/confirm');
 }

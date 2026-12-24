@@ -9,12 +9,29 @@ export async function connectDatabase(uri) {
   if (!hello.setName) {
     throw new Error('MongoDB must be a replica set: HelloPay needs transactions');
   }
+  await dropObsoleteIndexes();
   await Promise.all(
     Object.values(mongoose.models).map(async (model) => {
       await model.createCollection();
       await model.createIndexes();
     }),
   );
+}
+
+// Indexes that earlier versions created and that are now wrong: [collection, index name].
+const OBSOLETE_INDEXES = [['bank_reconciliations', 'accountId_1_coveredThrough_1']];
+
+async function dropObsoleteIndexes() {
+  for (const [collection, name] of OBSOLETE_INDEXES) {
+    const indexes = await mongoose.connection.db.collection(collection).indexes().catch(() => []); // no such collection yet
+    if (indexes.some((index) => index.name === name)) {
+      await mongoose.connection.db.collection(collection).dropIndex(name).catch((error) => {
+        if (error.codeName !== 'IndexNotFound') { // another process dropped it first
+          throw error;
+        }
+      });
+    }
+  }
 }
 
 export const disconnectDatabase = () => mongoose.disconnect();

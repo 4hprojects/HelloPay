@@ -1,39 +1,20 @@
-import { makeCheckout, makeUser, signIn, smallReceipt, useApp } from '../helpers/app.js';
+import { makeUser, signIn, smallReceipt, useApp } from '../helpers/app.js';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { recordTransaction } from '../../src/modules/capacity/capacity.service.js';
-import { selectMethod } from '../../src/modules/checkout/checkout.service.js';
 import { submitProof } from '../../src/modules/evidence/proof.service.js';
 import { OcrJob, OcrResult } from '../../src/modules/ocr/ocr.model.js';
 import { checkMissing, linesOf, processNext } from '../../src/modules/ocr/ocr.service.js';
 import { Payment } from '../../src/modules/payments/payment.model.js';
-import { PaymentMethod } from '../../src/modules/providers/method.model.js';
 import { ProofCheck } from '../../src/modules/validation/check.model.js';
 import { CHECK_VERSION, checkProof } from '../../src/modules/validation/validation.service.js';
+import { engineFor, newReference, sendProof } from '../helpers/proofs.js';
 
 const context = useApp();
 const ACTOR = { actorType: 'user', actorId: 'finance-test' };
-let next = 0;
-const newReference = () => `7700 ${String((next += 1)).padStart(4, '0')} 5512`;
 beforeEach(() => OcrJob.collection.deleteMany({}));
 
-const manila = (date) => new Date(date.getTime() + 8 * 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
-const engineFor = (texts) => ({
-  recognize: async () => {
-    const bbox = { x0: 0, y0: 0, x1: 9, y1: 9 };
-    return { text: texts.join('\n'), confidence: 95, lines: texts.map((text) => ({ text, confidence: 95, bbox, words: text.split(' ').map((word) => ({ text: word, confidence: 95, bbox })) })) };
-  },
-});
-
-/** Send a proof whose receipt says what `change` returns, and let the worker read it. */
-async function send({ typed, printed = typed, at = new Date(), provider = 'maribank', image, amount = 'PHP 1,099.00', extra = [], checkout = null } = {}) {
-  const shop = checkout ?? (await makeCheckout(context.app));
-  await selectMethod(await Payment.findById(shop.payment._id), (await PaymentMethod.findOne({ provider }))._id);
-  const { attempt } = await submitProof(await Payment.findById(shop.payment._id), { buffer: image ?? (await smallReceipt()), reference: typed });
-  const account = provider === 'maribank' ? '4321' : '8765';
-  await processNext(engineFor(['Payment successful', amount, 'Paid to HelloPay Test Payee', `Account ****${account}`, ...(printed ? [`Reference No. ${printed}`] : []), `Date ${manila(at)}`, ...extra]));
-  return { ...shop, proof: attempt };
-}
+const send = (options) => sendProof(context.app, options);
 const stored = (item) => ProofCheck.findOne({ proofId: item.proof._id }).lean();
 const codes = (check) => check.findings.map((finding) => finding.code);
 async function live(item) {
@@ -107,7 +88,7 @@ test('a corrected proof on the same payment does not count as reuse', async () =
   const item = await send({ typed: reference, amount: 'PHP 9.00' });
   await Payment.updateOne({ _id: item.payment._id }, { state: 'correction_required' });
   const { attempt } = await submitProof(await Payment.findById(item.payment._id), { buffer: await smallReceipt(), reference });
-  await processNext(engineFor(['Payment successful', 'PHP 1,099.00', 'Paid to HelloPay Test Payee', `Reference No. ${reference}`, `Date ${manila(new Date())}`]));
+  await processNext(engineFor(['Payment successful', 'PHP 1,099.00', 'Paid to HelloPay Test Payee', `Reference No. ${reference}`, `Date ${new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 16).replace('T', ' ')}`]));
   assert.deepEqual(codes(await stored({ proof: attempt })), ['NO_CREDIT']);
 });
 

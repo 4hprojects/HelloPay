@@ -212,3 +212,17 @@ export function grantRole(email, role) {
     return user;
   });
 }
+
+/**
+ * A code typed into a form confirms the person again for that one action.
+ * No code is not an error here: the service knows when one is needed.
+ */
+export async function confirmCode(req) {
+  if (!String(req.body.code ?? '').trim()) {
+    return false;
+  }
+  if (!(await checkSecondFactor(req.user._id, req.body.code, req))) {
+    throw new AppError(422, 'CODE_WRONG', 'That code did not work. Each code works once, so wait for the next one.');
+  }
+  return true;
+}

@@ -11,6 +11,10 @@ import { csrf, noStore } from '../../middleware/security.js';
 import { AuditLog, writeAudit } from '../audit/audit.js';
 import { bankSummaries, createCapacityAdminRouter } from '../capacity/capacity.admin.js';
 import { createPaymentAdminRouter } from '../payments/payment.admin.js';
+import { createQueueRouter, createReviewRouter } from '../review/review.admin.js';
+import { REVIEW_STATES } from '../review/review.service.js';
+import { config } from '../../config/index.js';
+import { Payment } from '../payments/payment.model.js';
 import { createProjectAdminRouter } from '../projects/project.admin.js';
 import { createMethodAdminRouter } from '../providers/method.admin.js';
 import {
@@ -108,7 +112,8 @@ export function createAdminRouter(limiters) {
 
   router.get('/', async (req, res) => {
     const banks = can(req.user, 'capacity.read') ? await bankSummaries() : [];
-    res.render('admin/overview', { title: 'Overview', banks });
+    const waiting = can(req.user, 'proofs.read') ? await Payment.countDocuments({ environment: config.environment, state: { $in: REVIEW_STATES } }) : null;
+    res.render('admin/overview', { title: 'Overview', banks, waiting });
   });
 
   router.get('/confirm', (_req, res) => {
@@ -145,6 +150,8 @@ export function createAdminRouter(limiters) {
   router.use('/limits', createCapacityAdminRouter());
   router.use('/methods', createMethodAdminRouter());
   router.use('/payments', createPaymentAdminRouter());
+  router.use('/payments', createReviewRouter());
+  router.use('/review', createQueueRouter());
 
   router.get('/audit', requirePermission('audit.read'), requireRecentAuth, async (_req, res) => {
     const entries = await AuditLog.find().sort({ _id: -1 }).limit(100).lean();

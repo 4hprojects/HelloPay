@@ -70,13 +70,14 @@ Code is copied and adapted. Sibling repositories are not modified.
 ## Owner decisions made
 
 - 2026-12-24: safety buffer of PHP 10,000 per bank, and new checkouts pause after 24 hours without a bank check.
+- 2026-12-24: one person may run HelloPay. Risky approvals and refunds need a written reason and a new code. Bank money is typed in by hand until a statement file is available.
 
 ## Owner decisions still needed
 
 | Decision | Needed before |
 |---|---|
 | R2 bucket for private evidence, and how long to keep proof images | HP-12 |
-| Sample statement layouts, redacted | HP-07 |
+| Sample statement layouts, redacted | Statement import |
 | Real receipts from each supported app, redacted, to measure reading | HP-12 |
 | Resend account arrangement | HP-09 |
 | Pilot flow confirmation | HP-11 |

@@ -1,5 +1,15 @@
 # Changelog
 
+## HP-07 — 2026-12-24
+- Payments can now be verified, but only against one recorded bank credit of the exact amount that no other payment uses. The credit, allocation, state change and audit entry are saved together.
+- Added the verification queue and decisions: approve, ask for a better proof, reject, and open again. Receipts with differences need a written reason and a new authenticator code. A credit used by another payment blocks approval.
+- Added refund records. HelloPay sends no money: a person makes the transfer, records it, and confirms the refund against it. Refunds cannot pass the verified amount and never free up the monthly limit.
+- A mistyped bank entry can be removed with a reason and a code. It stays visible, and the bank closes to new checkouts until its total is checked again.
+- A rejected payment frees its order after the next matching bank check. Before, the order stayed blocked.
+- Fixed short admin pages spreading down the screen, and capped receipt line length because very long lines slowed the parser.
+- Not built: statement file import, disputes and reversals, partial or combined credits.
+- Verified locally on Node 22: lint clean, 155 unit and integration tests and 61 browser tests passed, live walkthrough and restore rehearsal passed.
+
 ## HP-06 — 2026-12-24
 - Receipt text is now turned into amount, currency, reference, date, payee, account and status. Unclear values stay empty and are never filled in from the expected payment.
 - Added checks VAL01 to VAL09: wrong amount, payee or date, unfinished transfers, reused references and images across projects, unsure reading, and missing or already used bank credits.

@@ -67,6 +67,8 @@ test('accounts and status: sender and receiver stay apart, help text is not a st
 test('hostile text cannot stall the parser', () => {
   const started = performance.now();
   parse('9'.repeat(20_000), '1,'.repeat(10_000), `Account ${'* '.repeat(10_000)}`, `Ref No. ${'A '.repeat(10_000)}`, `Account ${'1 '.repeat(10_000)}`, `Dec ${' '.repeat(20_000)}`);
+  // The most lines that are kept, each as bad as possible.
+  parseReceipt(Array.from({ length: 400 }, () => ({ text: `Account ${'* '.repeat(5000)}`, confidence: 95, words: [] })));
   assert.ok(performance.now() - started < 1000);
 });
 
