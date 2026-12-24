@@ -1,5 +1,6 @@
 import { expect, expectAccessible, expectNoOverflow, test as base } from './harness.js';
-import { makeCheckout, makeUser, PASSWORD } from '../helpers/fixtures.js';
+import { attemptDelivery, claimDelivery, configureWebhook } from '../../src/modules/webhooks/webhook.service.js';
+import { createViaApi, makeCheckout, makeUser, PASSWORD } from '../helpers/fixtures.js';
 import { grantRole } from '../../src/modules/auth/auth.service.js';
 import { recordTransaction } from '../../src/modules/capacity/capacity.service.js';
 import { selectMethod } from '../../src/modules/checkout/checkout.service.js';
@@ -34,7 +35,7 @@ async function signIn(page, roles, onSetup = () => {}) {
 const test = base.extend({
   admin: [
     async ({ browser, server }, use) => {
-      const { project, payment } = await makeCheckout(server.app);
+      const { payment } = await makeCheckout(server.app);
       const method = await PaymentMethod.findOne({ provider: 'maribank' });
       await selectMethod(payment, method._id);
       const base = { direction: 'in', receiptAt: new Date(Date.now() - 60_000), note: '' };
@@ -42,6 +43,12 @@ const test = base.extend({
       await recordTransaction('maribank', { ...base, amountMinor: 50_000, reference: 'EXT 0001', classification: 'external' }, actor);
       await recordTransaction('maribank', { ...base, amountMinor: 75_000, reference: 'UNK 0002', classification: 'unknown' }, actor);
       const reviewed = await makeCheckout(server.app);
+      // One update of each kind: delivered, given up, and waiting for another try.
+      await configureWebhook(reviewed.project._id, { url: 'http://localhost:4200/hellopay/events', reason: 'Fictional receiver' }, actor);
+      for (const status of [200, 404, 503]) {
+        await createViaApi(server.app, reviewed.key);
+        await attemptDelivery(await claimDelivery(), { post: async () => status });
+      }
       const waiting = await selectMethod(reviewed.payment, method._id);
       await submitProof(waiting, { buffer: await receiptFile('wallet-light.png'), reference: '0012 3456 78901' });
       const settled = await makeCheckout(server.app);
@@ -58,14 +65,14 @@ const test = base.extend({
       await approvePayment({ paymentId: settled.payment._id, version, creditId: credits[1]._id, reason: 'Fictional receipt has a fixed date', codeConfirmed: true }, actor);
       const context = await browser.newContext({ baseURL: server.url });
       await signIn(await context.newPage(), ['super_admin', 'finance_admin', 'payment_admin']);
-      await use({ context, paths: { project: `/admin/projects/${project._id}`, payment: `/admin/payments/${reviewed.payment.publicId}`, verified: `/admin/payments/${settled.payment.publicId}`, remove: `/admin/limits/maribank/transactions/${credits[0]._id}/remove` } });
+      await use({ context, paths: { project: `/admin/projects/${reviewed.project._id}`, payment: `/admin/payments/${reviewed.payment.publicId}`, verified: `/admin/payments/${settled.payment.publicId}`, remove: `/admin/limits/maribank/transactions/${credits[0]._id}/remove` } });
       await context.close();
     },
     { scope: 'worker' },
   ],
 });
 
-const PATHS = ['/admin', '/admin/payments', 'payment', 'verified', 'remove', '/admin/review', '/admin/limits', '/admin/limits/maribank', '/admin/methods', '/admin/methods/cimb', '/admin/projects', '/admin/projects/new', 'project', '/admin/audit', '/admin/confirm'];
+const PATHS = ['/admin', '/admin/payments', 'payment', 'verified', 'remove', '/admin/review', '/admin/limits', '/admin/limits/maribank', '/admin/methods', '/admin/methods/cimb', '/admin/projects', '/admin/projects/new', 'project', '/admin/updates', '/admin/audit', '/admin/confirm'];
 for (const width of [320, 768, 1440]) {
   for (const path of PATHS) {
     test(`admin page ${path} at ${width}px`, async ({ admin }) => {
@@ -82,7 +89,7 @@ for (const width of [320, 768, 1440]) {
       }
       await expectNoOverflow(page);
       await expectAccessible(page);
-      if (process.env.CAPTURE && width === 1440 && ['/admin/payments', '/admin/methods', '/admin/limits/maribank', 'project', 'payment', 'verified', '/admin/review'].includes(path)) {
+      if (process.env.CAPTURE && width === 1440 && ['/admin/payments', '/admin/methods', '/admin/limits/maribank', 'project', 'payment', 'verified', '/admin/review', '/admin/updates'].includes(path)) {
         await page.screenshot({ path: `docs/screenshots/admin-${path.split('/').at(-1)}.png`, fullPage: true });
       }
       await page.close();
@@ -94,5 +101,5 @@ test('sign-in and setup pages are accessible, and the menu shows only what the r
   await page.goto('/admin/login');
   await expectAccessible(page);
   await signIn(page, 'payment_admin', () => expectAccessible(page));
-  await expect(page.getByRole('navigation', { name: 'Admin' }).getByRole('link')).toHaveText(['Overview', 'Payments', 'Verification queue', 'Bank limits']);
+  await expect(page.getByRole('navigation', { name: 'Admin' }).getByRole('link')).toHaveText(['Overview', 'Payments', 'Verification queue', 'Bank limits', 'Project updates']);
 });

@@ -3,6 +3,7 @@ import { config } from '../../config/index.js';
 import { decrypt, encrypt, randomToken, sha256 } from '../../lib/crypto.js';
 import { withTransaction } from '../../lib/database.js';
 import { AppError, isDuplicateKey, notFound } from '../../lib/errors.js';
+import { enqueueEvent } from '../webhooks/outbox.js';
 import { TransactionAllocation } from './allocation.model.js';
 import { Payment, PaymentEvent } from './payment.model.js';
 import { canTransition } from './states.js';
@@ -17,8 +18,9 @@ const newPublicId = () =>
 export const checkoutUrl = (payment) =>
   `${config.baseUrl}/checkout/${decrypt(payment.tokenSealed, TOKEN_PURPOSE)}`;
 
-const recordEvent = (payment, fromState, actor, reason, session) =>
-  PaymentEvent.create(
+/** Append the event and queue the project update. `announce: false` is for changes that return to an announced state. */
+async function recordEvent(payment, fromState, actor, reason, session, announce = true) {
+  const [event] = await PaymentEvent.create(
     [
       {
         eventId: randomUUID(),
@@ -34,6 +36,10 @@ const recordEvent = (payment, fromState, actor, reason, session) =>
     ],
     { session },
   );
+  if (announce) {
+    await enqueueEvent(payment, event, session);
+  }
+}
 
 /** Create a payment, or return the one an identical earlier request created. */
 export async function createPayment({ project, input, requestHash, idempotencyKey, actor }) {
@@ -106,7 +112,7 @@ export async function createPayment({ project, input, requestHash, idempotencyKe
  * Move a payment to another state and append the matching event.
  * The version check makes parallel changes fail instead of overwriting each other.
  */
-export async function transition(payment, toState, { actor, reason, set = {} }, session) {
+export async function transition(payment, toState, { actor, reason, set = {}, announce = true }, session) {
   if (!canTransition(payment.state, toState)) {
     throw new AppError(409, 'INVALID_STATE', 'This payment can no longer be changed that way.');
   }
@@ -122,7 +128,7 @@ export async function transition(payment, toState, { actor, reason, set = {} }, 
   if (!updated) {
     throw new AppError(409, 'VERSION_CONFLICT', 'This payment just changed. Refresh and try again.');
   }
-  await recordEvent(updated, payment.state, actor, reason, session);
+  await recordEvent(updated, payment.state, actor, reason, session, announce);
   return updated;
 }
 
@@ -151,6 +157,15 @@ export async function expireIfDue(payment) {
     }
     return Payment.findById(payment._id);
   }
+}
+
+/** Close every session whose time has passed, so projects hear about it without asking. */
+export async function expireOverdue(now = new Date()) {
+  const due = await Payment.find({ environment: config.environment, state: 'awaiting_payment', expiresAt: { $lte: now } }).sort({ expiresAt: 1 }).limit(200);
+  for (const payment of due) {
+    await expireIfDue(payment);
+  }
+  return due.length;
 }
 
 /** Load one of the project's payments. Another tenant's payment looks the same as a missing one. */

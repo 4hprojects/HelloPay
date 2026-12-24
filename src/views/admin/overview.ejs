@@ -2,11 +2,16 @@
 <h1>Overview</h1>
 <div class="notice"><%- icon('info') %><div>
   <h2>Sandbox only</h2>
-  <p>Live payments are off and cannot be turned on in this version. Notifications to projects and email arrive in later phases.</p>
+  <p>Live payments are off and cannot be turned on in this version. Email arrives in a later phase.</p>
 </div></div>
 <% if (waiting !== null) { %><section class="stack">
   <h2>Verification queue</h2>
   <p><% if (waiting) { %><a href="/admin/review"><%= waiting %> <%= waiting === 1 ? 'payment waits' : 'payments wait' %> for a decision</a><% } else { %>No payment waits for a decision.<% } %></p>
+</section><% } %>
+<% if (updates) { %><section class="stack">
+  <h2>Project updates</h2>
+  <p><% if (updates.failed) { %><a href="/admin/updates"><%= updates.failed %> <%= updates.failed === 1 ? 'update was' : 'updates were' %> not delivered</a><% } else { %>No failed updates.<% } %></p>
+  <% if (updates.overdue) { %><p><%= updates.overdue %> <%= updates.overdue === 1 ? 'update has' : 'updates have' %> waited over 5 minutes. Check that the notification worker is running.</p><% } %>
 </section><% } %>
 <% if (banks.length) { %><section class="stack">
   <h2>Bank limits this month</h2>

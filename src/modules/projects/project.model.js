@@ -1,6 +1,17 @@
 import mongoose from 'mongoose';
 import { config } from '../../config/index.js';
 
+// Where to send payment updates. Secrets are encrypted: they are needed again for every signature.
+const webhookSchema = new mongoose.Schema(
+  {
+    url: { type: String, required: true },
+    secretSealed: { type: String, required: true },
+    previousSealed: { type: String, default: null },
+    previousValidUntil: { type: Date, default: null },
+  },
+  { _id: false },
+);
+
 const projectSchema = new mongoose.Schema(
   {
     environment: { type: String, default: config.environment, immutable: true },
@@ -8,6 +19,7 @@ const projectSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true, maxlength: 80 },
     supportEmail: { type: String, trim: true, lowercase: true, maxlength: 254, default: null },
     allowedReturnOrigins: { type: [String], default: [] },
+    webhook: { type: webhookSchema, default: null },
     // Kill switch: stops new checkouts. Existing payments can still be read and paid proof still accepted.
     enabled: { type: Boolean, default: true },
   },

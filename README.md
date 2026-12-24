@@ -3,7 +3,7 @@
 Approved planning baseline v1.0, 12 December 2026. Internal payment orchestration for 4HProjects and its Hello ecosystem. Proposed checkout URL: https://hellopay.hellodeploy.online (not verified deployed).
 
 ## Start here
-Read AGENTS.md, then docs/IMPLEMENTATION_PLAN.md for phase status. HP-00 to HP-07 are built: a local sandbox with admin sign-in, a payment API, customer checkout, monthly bank limits, receipt reading with automatic checks, and approval and refund records based on bank money. It cannot take real money, send email or notify a project yet.
+Read AGENTS.md, then docs/IMPLEMENTATION_PLAN.md for phase status. HP-00 to HP-08 are built: a local sandbox with admin sign-in, a payment API, customer checkout, monthly bank limits, receipt reading with automatic checks, approval and refund records based on bank money, and signed updates to projects. It cannot take real money or send email, and no real project is connected yet.
 
 ## Run it locally
 Needs Docker and Node 22.13 or later (`nvm use`).
@@ -15,6 +15,8 @@ npm run services:up      # MongoDB on 27019, test MongoDB on 27020, Redis on 638
 npm run seed:demo        # fictional project and sample payment methods
 npm run dev              # http://localhost:4100
 npm run worker           # in another terminal: reads uploaded receipts
+npm run notifier         # in another terminal: sends updates to projects
+npm run demo:receiver    # in another terminal: a pretend project that receives them
 npm run demo:checkout    # in a second terminal: prints a checkout link
 npm run admin:create -- you@example.com "Your Name" super_admin
 npm run admin:grant -- you@example.com finance_admin   # to record bank money and refunds

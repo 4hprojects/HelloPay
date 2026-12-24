@@ -1,0 +1,29 @@
+<%
+  const result = (row) => {
+    if (row.state === 'sent') { return ['success', 'Delivered']; }
+    if (row.state === 'failed') { return ['error', 'Not delivered']; }
+    if (row.state === 'running') { return ['review', 'Sending']; }
+    return row.attempts ? ['pending', 'Will try again'] : ['pending', 'Waiting'];
+  };
+  const problems = { TIMEOUT: 'No answer in 10 seconds', ECONNREFUSED: 'Could not connect', ECONNRESET: 'Connection dropped', ENOTFOUND: 'Address not found', EAI_AGAIN: 'Address not found', DESTINATION_BLOCKED: 'Address leads to a private network', INVALID_WEBHOOK_URL: 'Address not allowed', NO_ENDPOINT: 'No address set', WORKER_STOPPED: 'Worker stopped while sending' };
+  const problem = (code) => !code ? '' : code.startsWith('HTTP_') ? `Project answered ${code.slice(5)}` : problems[code] || code;
+%>
+<%- include('../partials/admin-start', { title, section: '/admin/updates' }) %>
+<h1>Project updates</h1>
+<p class="muted">Messages that tell each project about its payments. A failed message never changes the payment.</p>
+<% if (health.overdue) { %><div class="notice"><%- icon('triangle-alert') %><p>Some updates have waited over 5 minutes. Check that the notification worker is running.</p></div><% } %>
+<% if (health.failed) { %><form class="stack" method="post" action="/admin/updates/resend-failed">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <p><%= health.failed %> <%= health.failed === 1 ? 'update was' : 'updates were' %> not delivered. Fix the project first, then send again.</p>
+  <div><button class="hp-button hp-button-secondary" type="submit">Send all failed again</button></div>
+</form><% } %>
+<div class="table-scroll" role="region" aria-label="Project updates" tabindex="0">
+  <% if (!rows.length) { %><p class="empty">No updates yet. Set an address on a project to start them.</p><% } else { %><table>
+  <thead><tr><th scope="col">Payment ID</th><th scope="col">Update</th><th scope="col">Project</th><th scope="col">Result</th><th scope="col" class="num">Tries</th><th scope="col">Created</th><th scope="col">Action</th></tr></thead>
+  <tbody><% for (const row of rows) { const [tone, label] = result(row); %>
+    <tr><td class="mono"><a href="/admin/payments/<%= row.publicId %>"><%= row.publicId %></a></td><td class="mono"><%= row.type %></td><td><%= row.projectName %></td><td><span class="label tone-<%= tone %>"><%= label %></span><% if (row.errorCode) { %><br><span class="muted small"><%= problem(row.errorCode) %></span><% } %></td><td class="num"><%= row.attempts %></td><td><%= formatDate(row.createdAt) %></td>
+    <td><% if (['sent', 'failed'].includes(row.state)) { %><form method="post" action="/admin/updates/<%= row._id %>/resend"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="hp-button hp-button-secondary" type="submit">Send again<span class="visually-hidden"> <%= row.type %> for <%= row.publicId %></span></button></form><% } else { %>None needed<% } %></td></tr>
+  <% } %></tbody></table><% } %>
+</div>
+<% if (rows.length >= page) { %><p class="muted small">Shows the latest <%= page %> failed updates first, then the latest <%= page %> others.</p><% } %>
+<%- include('../partials/admin-end') %>

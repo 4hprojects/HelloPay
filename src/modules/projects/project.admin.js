@@ -2,6 +2,7 @@ import express from 'express';
 import { requirePermission, requireRecentAuth } from '../../middleware/auth.js';
 import { AppError } from '../../lib/errors.js';
 import { API_SCOPES, ApiCredential, Project } from './project.model.js';
+import { configureWebhook, rotateSecret } from '../webhooks/webhook.service.js';
 import { createProject, findProject, issueCredential, revokeCredential, updateProject } from './project.service.js';
 
 export const actorOf = (req) => ({
@@ -21,7 +22,7 @@ export function createProjectAdminRouter() {
       error: error?.message ?? null,
     });
 
-  const renderProject = async (res, project, { error = null, issuedKey = null, values = null } = {}) => {
+  const renderProject = async (res, project, { error = null, issuedKey = null, issuedSecret = null, values = null, webhookUrl = null } = {}) => {
     const credentials = await ApiCredential.find({ projectId: project._id }).sort({ _id: -1 }).lean();
     res.status(error ? error.status : 200).render('admin/project', {
       title: project.name,
@@ -29,6 +30,8 @@ export function createProjectAdminRouter() {
       credentials,
       scopes: API_SCOPES,
       issuedKey,
+      issuedSecret,
+      webhookUrl: webhookUrl ?? project.webhook?.url ?? '',
       error: error?.message ?? null,
       values: values ?? {
         name: project.name,
@@ -82,6 +85,32 @@ export function createProjectAdminRouter() {
         res.redirect(303, `/admin/projects/${project._id}`);
       },
       (error) => renderProject(res, project, { error, values: { ...req.body, enabled: req.body.enabled === 'on' } }),
+    );
+  });
+
+  router.post('/:id/webhook', requireRecentAuth, async (req, res) => {
+    const project = await findProject(req.params.id);
+    await showProblems(
+      async () => {
+        const issuedSecret = await configureWebhook(project._id, req.body, actorOf(req));
+        if (!issuedSecret) {
+          res.redirect(303, `/admin/projects/${project._id}`);
+          return;
+        }
+        await renderProject(res, await findProject(project._id), { issuedSecret });
+      },
+      (error) => renderProject(res, project, { error, webhookUrl: String(req.body.url ?? '') }),
+    );
+  });
+
+  router.post('/:id/webhook/secret', requireRecentAuth, async (req, res) => {
+    const project = await findProject(req.params.id);
+    await showProblems(
+      async () => {
+        const issuedSecret = await rotateSecret(project._id, req.body, actorOf(req));
+        await renderProject(res, await findProject(project._id), { issuedSecret });
+      },
+      (error) => renderProject(res, project, { error }),
     );
   });
 

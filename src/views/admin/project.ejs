@@ -9,6 +9,14 @@
   <div><button class="hp-button hp-button-secondary" type="button" data-copy="<%= issuedKey %>"><%- icon('copy') %><span>Copy key</span></button></div>
 </div></section>
 <% } %>
+<% if (issuedSecret) { %>
+<section class="notice" role="status"><%- icon('info') %><div class="stack">
+  <h2>Copy this signing secret now</h2>
+  <p>It is not shown again. The project uses it to check that updates come from HelloPay.</p>
+  <p class="mono" id="issued-secret"><%= issuedSecret %></p>
+  <div><button class="hp-button hp-button-secondary" type="button" data-copy="<%= issuedSecret %>"><%- icon('copy') %><span>Copy secret</span></button></div>
+</div></section>
+<% } %>
 <section class="stack">
   <h2>Keys</h2>
   <div class="table-scroll" role="region" aria-label="Project keys" tabindex="0">
@@ -31,6 +39,23 @@
     </fieldset>
     <div><button class="hp-button hp-button-secondary" type="submit">Create key</button></div>
   </form>
+</section>
+<hr class="rule">
+<section class="stack narrow">
+  <h2>Payment updates</h2>
+  <form class="stack" method="post" action="/admin/projects/<%= project._id %>/webhook">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="field"><label for="webhook-url">Send updates to</label><input id="webhook-url" name="url" inputmode="url" maxlength="500" spellcheck="false" value="<%= webhookUrl %>" aria-describedby="webhook-help"><p class="muted small" id="webhook-help">An address on the project's server. Example: https://hellorun.online/hellopay/events. Leave empty to stop updates.</p></div>
+    <div class="field"><label for="webhook-reason">Reason for the change</label><input id="webhook-reason" name="reason" minlength="5" maxlength="500" required></div>
+    <div><button class="hp-button hp-button-secondary" type="submit">Save address</button></div>
+  </form>
+  <% if (project.webhook) { %><form class="stack" method="post" action="/admin/projects/<%= project._id %>/webhook/secret">
+    <h3>Replace the signing secret</h3>
+    <p class="muted small">Updates are signed with both the new and the old secret for 24 hours. Give the project the new one in that time.<% if (project.webhook.previousValidUntil > new Date()) { %> The current change ends <%= formatDate(project.webhook.previousValidUntil) %>.<% } %></p>
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="field"><label for="secret-reason">Reason for the new secret</label><input id="secret-reason" name="reason" minlength="5" maxlength="500" required></div>
+    <div><button class="hp-button hp-button-secondary" type="submit">Create new secret</button></div>
+  </form><% } %>
 </section>
 <hr class="rule">
 <form class="stack narrow" method="post" action="/admin/projects/<%= project._id %>">

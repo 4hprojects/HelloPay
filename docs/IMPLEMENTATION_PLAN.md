@@ -1,6 +1,6 @@
 # Phased implementation plan
 
-Status (24 December 2026): HP-00 complete. Owner approved HP-01 to HP-07, local and sandbox only. HP-08 onward needs a further owner go-ahead. Proposed eight-week part-time schedule is illustrative, not a deadline. Each phase requires tests and evidence before next dependent phase.
+Status (24 December 2026): HP-00 complete. Owner approved HP-01 to HP-08, local and sandbox only. HP-09 onward needs a further owner go-ahead. Proposed eight-week part-time schedule is illustrative, not a deadline. Each phase requires tests and evidence before next dependent phase.
 
 | Phase | Scope | Dependencies | Gate |
 |---|---|---|---|
@@ -34,20 +34,21 @@ Per phase: record status, branch/commit, evidence paths, implementation decision
 | HP-05 | Built and tested locally. Proof stays on local disk until an R2 bucket exists | tests/integration/ocr.test.js, tests/unit/ocr-engine.test.js, screenshots/admin-payment.png |
 | HP-06 | Built and tested locally on fictional receipts. Real layouts are open | tests/unit/validation.test.js, tests/integration/validation.test.js, tests/fixtures/receipts/fields.json, screenshots/admin-payment.png |
 | HP-07 | Built and tested locally with hand-typed bank entries. Statement import, disputes and reversals are open | tests/integration/review.test.js, screenshots/admin-review.png, admin-payment.png, admin-verified.png |
-| HP-08 onward | Not started, needs owner go-ahead | |
+| HP-08 | Built and tested locally with a demo receiver. No real project is connected | tests/integration/webhooks.test.js, tests/unit/webhook-rules.test.js, examples/receiver/, screenshots/admin-updates.png |
+| HP-09 onward | Not started, needs owner go-ahead | |
 
 Decisions made while building:
 - The `created` state is not stored. A payment starts as `awaiting_payment`, matching the API example.
 - One order can hold one open payment. Expiry frees the order only if no QR was shown; otherwise the project must cancel first, because the customer may already have paid.
 - Moving a payment to `verified` is refused in code unless an allocated bank credit exists, whoever asks.
-- Sessions expire when next read. HP-08 needs a scheduled job so that expiry events are sent on time.
+- Sessions expire when next read, or within about 30 seconds while the notification worker runs.
 - Checkout links do not expire for viewing status, so late payers can still send proof.
 - Owner approved a PHP 10,000 buffer per bank and a 24-hour limit between bank checks on 2026-12-24. The cap can be lowered in settings but never raised above PHP 250,000.
 - If a customer switches bank, both banks keep the amount reserved, because the first QR code may already have been paid.
 - An expired checkout keeps its room until the next matching bank check. An unexplained credit of the same amount also keeps it.
 - Proof that arrives after release is counted again, even past the cap.
 - Real QR codes stay blocked in the sandbox until live activation (HP-13).
-- Receipt jobs run from MongoDB with leases, not BullMQ. One polling worker needs no second queue to rebuild after Redis loss. HP-08 can revisit this for webhooks and email.
+- Receipt jobs run from MongoDB with leases, not BullMQ. One polling worker needs no second queue to rebuild after Redis loss. HP-08 uses the same pattern for project updates.
 - HP-05 stores text as read. Turning it into amounts, references and dates is HP-06, and look-alike characters are never corrected silently.
 - Proof images are encrypted with `ENCRYPTION_KEY`. Files from before HP-05 stay plain but still open, because the recorded hash is checked.
 - VAL07 uses the same amount and time, not a perceptual hash. On the fictional receipts, a 32x32 difference hash gave distance 0 between two different receipts of one layout, and 27 between a receipt and its own smaller copy. It would accuse honest customers and miss copies. Two readable, different references clear a VAL07 match.
@@ -58,12 +59,24 @@ Decisions made while building:
 - Money matched to a payment blocks rejection. Approve it, then refund it, so no received money is lost from the records.
 - Removing a bank entry lowers gross, the only action that can. It also closes the bank until the bank's own total agrees, so it cannot be used to make room under the cap.
 - `correction_required` can go back to review without a new proof, because money can arrive meanwhile.
+- Internal steps send no update, so `stateVersion` can skip numbers. The steps are processing, waiting for manual verification, cancelled by the project, refund requested, refund cancelled and disputed.
+- Updates are sent one at a time per project and to five projects at once, so a slow project delays only itself.
+- Any answer other than 2xx, 408, 425, 429 or 5xx counts as a refusal and waits for an admin.
+- The signature header holds two values for 24 hours after a secret is replaced. The event ID header is not signed, so receivers use the ID in the body.
+- Super Admin and Payment Admin may send updates again. Only Super Admin may change an address or secret.
+
+Known issues in HP-08:
+- If the notification worker is stopped, updates wait and nothing alerts anyone. The overview shows it after 5 minutes. Monitoring is HP-10.
+- An update about a partial refund does not say how much was refunded.
+- Updates start when an address is set. Earlier changes are not sent, but projects can ask for the status.
+- A backup restored elsewhere still holds waiting updates. Do not start the notification worker on a restored copy before checking the project addresses.
+- Delivery over real https to a public server has not been tested.
 
 Known issues in HP-07:
 - Approval trusts the person who typed the bank entry. With one person, nobody else checks it.
 - Money of the wrong amount cannot verify a payment. Record it, return it from the bank app, and record the money out.
 - Disputes and reversals have states but no screens yet. They must exist before PayPal or live use (T32).
-- Webhook and email records are not created on approval yet (HP-08, HP-09). `payment_events` keeps every change for them.
+- Email records are not created on approval yet (HP-09). `payment_events` keeps every change for them.
 
 Known issues in HP-06:
 - Measured on ten fictional receipts, 60 fields: 58 exact, 1 left empty, 1 wrong (`IB` read as `1B`, marked unsure). This says nothing yet about real GCash, Maya, MariBank or CIMB receipts.
@@ -81,4 +94,4 @@ Known issues in HP-04:
 - Many abandoned checkouts can fill a bank until the next check. Checking more often frees the room.
 - Usage alerts are labels on admin pages. Sending them needs HP-09. Daily counts belong with reporting in HP-10.
 
-Rollback: these phases have no deployed data. Return to an earlier commit and use a new database. The only migration is in HP-07: startup replaces one index on bank_reconciliations, and can run again safely. HP-04 only adds collections: receiving_accounts, bank_usage_periods, checkout reservations, bank transactions and bank reconciliations. HP-05 adds ocr_jobs and ocr_results. HP-06 adds proof_checks, filled for older proofs when the worker starts. HP-07 adds transaction_allocations and refunds. Code from before HP-07 would count removed bank entries again, so do not go back once an entry was removed. Code from before HP-05 cannot open encrypted proof images, so keep HP-05 or later once new proofs exist.
+Rollback: these phases have no deployed data. Return to an earlier commit and use a new database. The only migration is in HP-07: startup replaces one index on bank_reconciliations, and can run again safely. HP-04 only adds collections: receiving_accounts, bank_usage_periods, checkout reservations, bank transactions and bank reconciliations. HP-05 adds ocr_jobs and ocr_results. HP-06 adds proof_checks, filled for older proofs when the worker starts. HP-07 adds transaction_allocations and refunds. HP-08 adds webhook_deliveries and a webhook field on projects; code from before HP-08 ignores both and sends no updates. Code from before HP-07 would count removed bank entries again, so do not go back once an entry was removed. Code from before HP-05 cannot open encrypted proof images, so keep HP-05 or later once new proofs exist.

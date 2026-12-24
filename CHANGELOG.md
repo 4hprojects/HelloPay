@@ -1,5 +1,14 @@
 # Changelog
 
+## HP-08 — 2026-12-24
+- Projects now receive signed payment updates. Each update is stored in the same transaction as the payment change, so neither exists without the other.
+- Added a notification worker (`npm run notifier`). It sends updates, tries again for about 21 hours, and closes checkouts whose time has passed.
+- Added an address and signing secret per project. A replaced secret keeps working next to the new one for 24 hours.
+- Added the Project updates page: failed updates, the cause, and a button to send again. The overview shows failed and stuck updates.
+- Updates cannot reach private networks and do not follow redirects.
+- Added a reference receiver in `examples/receiver/` and a demo project (`npm run demo:receiver`) that applies each update once and asks for the status when updates are missing.
+- Verified locally on Node 22: lint clean, 175 unit and integration tests and 64 browser tests passed, live walkthrough with a stopped receiver and restore rehearsal passed.
+
 ## HP-07 — 2026-12-24
 - Payments can now be verified, but only against one recorded bank credit of the exact amount that no other payment uses. The credit, allocation, state change and audit entry are saved together.
 - Added the verification queue and decisions: approve, ask for a better proof, reject, and open again. Receipts with differences need a written reason and a new authenticator code. A credit used by another payment blocks approval.

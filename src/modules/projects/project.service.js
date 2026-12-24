@@ -43,7 +43,7 @@ function parseSupportEmail(value) {
   return email || null;
 }
 
-const requireReason = (reason) => {
+export const requireReason = (reason) => {
   const text = String(reason ?? '').trim();
   if (text.length < 5 || text.length > 500) {
     throw new AppError(422, 'REASON_REQUIRED', 'Give a reason of 5 to 500 characters.');

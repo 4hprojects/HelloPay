@@ -1,5 +1,5 @@
 // Create a fictional project, sample payment methods and a project key for local testing.
-import { mkdir, writeFile } from 'node:fs/promises';
+import { access, mkdir, writeFile } from 'node:fs/promises';
 import { config } from '../src/config/index.js';
 import { connectDatabase, disconnectDatabase } from '../src/lib/database.js';
 import { BankTransaction } from '../src/modules/capacity/capacity.model.js';
@@ -7,6 +7,8 @@ import { ensureAccount, reconcile } from '../src/modules/capacity/capacity.servi
 import { nextPeriodStart, periodKeyOf } from '../src/modules/capacity/period.js';
 import { Project } from '../src/modules/projects/project.model.js';
 import { createProject, issueCredential } from '../src/modules/projects/project.service.js';
+import { configureWebhook, rotateSecret } from '../src/modules/webhooks/webhook.service.js';
+import { DEMO_SECRET_FILE, DEMO_WEBHOOK_URL } from './demo-store.js';
 import { PaymentMethod } from '../src/modules/providers/method.model.js';
 
 if (config.environment !== 'development') {
@@ -47,5 +49,14 @@ for (const provider of ['maribank', 'cimb']) {
 const { key } = await issueCredential(project, { label: 'local demo', scopes: ['payments:create', 'payments:read', 'payments:cancel'] }, actor);
 await mkdir('var', { recursive: true });
 await writeFile('var/demo-key', key, { mode: 0o600 });
+// The signing secret is shown only once, so replace it when this machine no longer has it.
+const reason = 'Local demo receiver';
+let secret = await configureWebhook(project._id, { url: DEMO_WEBHOOK_URL, reason }, actor);
+if (!secret && !(await access(DEMO_SECRET_FILE).then(() => true, () => false))) {
+  secret = await rotateSecret(project._id, { reason }, actor);
+}
+if (secret) {
+  await writeFile(DEMO_SECRET_FILE, secret, { mode: 0o600 });
+}
 await disconnectDatabase();
 console.log('Demo Store is ready. Start the app, then run: npm run demo:checkout');

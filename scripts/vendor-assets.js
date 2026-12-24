@@ -8,7 +8,7 @@ const FONTS = [
 ];
 const ICONS = [
   'check', 'circle-check', 'clock', 'copy', 'download', 'eye', 'file-text', 'folder', 'gauge', 'info', 'layout-dashboard',
-  'log-out', 'receipt-text', 'search', 'shield', 'timer-off', 'triangle-alert', 'upload', 'landmark', 'circle-x', 'ban',
+  'log-out', 'receipt-text', 'search', 'shield', 'timer-off', 'triangle-alert', 'upload', 'landmark', 'circle-x', 'ban', 'send',
 ];
 
 await mkdir('src/public/fonts', { recursive: true });

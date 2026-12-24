@@ -435,6 +435,63 @@
       }
     }
   },
+  "webhooks": {
+    "paymentUpdate": {
+      "post": {
+        "summary": "Payment update sent to the project",
+        "description": "Check the signature before parsing: hex HMAC-SHA256, keyed with the whole signing secret, of the timestamp, a dot and the exact raw body. The header holds two signatures split by a comma for 24 hours after a secret is replaced: accept either. Refuse timestamps more than 300 seconds away. Store the event ID from the body, answer 2xx, and ignore repeats and older stateVersion values. stateVersion can skip numbers. Redirects are not followed. No answer in 10 seconds, 408, 425, 429 and 5xx are tried again for about 21 hours.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-HelloPay-Event-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Not covered by the signature: use eventId from the body."
+          },
+          {
+            "name": "X-HelloPay-Timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          },
+          {
+            "name": "X-HelloPay-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}(,[0-9a-f]{64})?$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Event"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Stored, or already known"
+          },
+          "4XX": {
+            "description": "Refused. Not tried again until an admin sends it again"
+          }
+        }
+      }
+    }
+  },
   "components": {
     "securitySchemes": {
       "projectKey": {
@@ -819,6 +876,99 @@
               },
               "additionalProperties": false
             }
+          }
+        },
+        "additionalProperties": false
+      },
+      "Event": {
+        "type": "object",
+        "required": [
+          "eventId",
+          "type",
+          "schemaVersion",
+          "projectId",
+          "paymentId",
+          "orderId",
+          "state",
+          "stateVersion",
+          "amountMinor",
+          "currency",
+          "occurredAt"
+        ],
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "payment.created",
+              "payment.submitted",
+              "payment.review_required",
+              "payment.correction_required",
+              "payment.verified",
+              "payment.rejected",
+              "payment.expired",
+              "payment.refunded",
+              "payment.reversed"
+            ]
+          },
+          "schemaVersion": {
+            "type": "integer",
+            "const": 1
+          },
+          "projectId": {
+            "type": "string",
+            "description": "Short project ID"
+          },
+          "paymentId": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "awaiting_payment",
+              "proof_submitted",
+              "processing",
+              "pending_manual_verification",
+              "review_required",
+              "correction_required",
+              "expired",
+              "cancelled",
+              "rejected",
+              "verified",
+              "refund_pending",
+              "partially_refunded",
+              "disputed",
+              "refunded",
+              "reversed"
+            ]
+          },
+          "stateVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Increases with each state change. Ignore older versions."
+          },
+          "amountMinor": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 25000000,
+            "description": "Integer minor units: 109900 means PHP 1,099.00"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "PHP",
+              "USD"
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "additionalProperties": false

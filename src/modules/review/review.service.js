@@ -306,7 +306,7 @@ export async function cancelRefund({ paymentId, version, refundId, reason }, act
   const note = requireReason(reason, 'Say why you cancel the refund');
   return withTransaction(async (session) => {
     const { payment, refund } = await closeRefund({ paymentId, version, refundId }, 'cancelled', {}, session, actor);
-    const updated = await transition(payment, (await sentTotal(payment._id, session)) > 0 ? 'partially_refunded' : 'verified', { actor, reason: note }, session);
+    const updated = await transition(payment, (await sentTotal(payment._id, session)) > 0 ? 'partially_refunded' : 'verified', { actor, reason: note, announce: false }, session);
     await writeAudit(
       { ...actor, action: 'refund.cancel', entityType: 'payment', entityId: payment.publicId, projectId: payment.projectId, after: { refundId: String(refund._id), state: updated.state }, reason: note },
       session,

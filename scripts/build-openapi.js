@@ -1,6 +1,8 @@
 // Writes docs/openapi.json. Edit this file, then run: node scripts/build-openapi.js
 import { writeFile } from 'node:fs/promises';
 
+const EVENT_TYPES = ['payment.created', 'payment.submitted', 'payment.review_required', 'payment.correction_required', 'payment.verified', 'payment.rejected', 'payment.expired', 'payment.refunded', 'payment.reversed'];
+
 const API_ERRORS = {
   400: 'Malformed request',
   401: 'Missing, wrong, expired or revoked key',
@@ -50,6 +52,22 @@ const document = {
       },
     },
   },
+  webhooks: {
+    paymentUpdate: {
+      post: {
+        summary: 'Payment update sent to the project',
+        description: 'Check the signature before parsing: hex HMAC-SHA256, keyed with the whole signing secret, of the timestamp, a dot and the exact raw body. The header holds two signatures split by a comma for 24 hours after a secret is replaced: accept either. Refuse timestamps more than 300 seconds away. Store the event ID from the body, answer 2xx, and ignore repeats and older stateVersion values. stateVersion can skip numbers. Redirects are not followed. No answer in 10 seconds, 408, 425, 429 and 5xx are tried again for about 21 hours.',
+        security: [],
+        parameters: [
+          { name: 'X-HelloPay-Event-Id', in: 'header', required: true, schema: text({ format: 'uuid' }), description: 'Not covered by the signature: use eventId from the body.' },
+          { name: 'X-HelloPay-Timestamp', in: 'header', required: true, schema: text({ pattern: '^[0-9]+$' }) },
+          { name: 'X-HelloPay-Signature', in: 'header', required: true, schema: text({ pattern: '^[0-9a-f]{64}(,[0-9a-f]{64})?$' }) },
+        ],
+        requestBody: { required: true, content: json('Event') },
+        responses: { '2XX': { description: 'Stored, or already known' }, '4XX': { description: 'Refused. Not tried again until an admin sends it again' } },
+      },
+    },
+  },
   components: {
     securitySchemes: { projectKey: { type: 'http', scheme: 'bearer', description: 'Project key, for example hp_test_...' } },
     schemas: {
@@ -58,6 +76,7 @@ const document = {
       Payment: object(detail),
       CreatedPayment: object({ ...detail, checkoutUrl: text({ format: 'uri', description: 'Secret link. Send it only to the customer and do not log it.' }) }),
       Methods: object({ methods: { type: 'array', items: object({ provider: text(), displayName: text(), kind: text({ enum: ['manual_qr', 'redirect'] }), available: { type: 'boolean' } }) } }),
+      Event: object({ eventId: text({ format: 'uuid' }), type: text({ enum: EVENT_TYPES }), schemaVersion: { type: 'integer', const: 1 }, projectId: text({ description: 'Short project ID' }), paymentId: text(), orderId: text(), state, stateVersion: status.version, amountMinor: amount, currency, occurredAt: text({ format: 'date-time' }) }),
       Error: object({ error: object({ code: text(), message: text(), correlationId: text(), details: {} }, ['code', 'message', 'correlationId']) }),
     },
   },
