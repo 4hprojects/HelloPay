@@ -72,6 +72,7 @@ export function loadConfig(source) {
 
   const config = {
     environment,
+    offsiteBackups: read('OFFSITE_BACKUPS') === 'true',
     host: read('HOST') || '127.0.0.1',
     port: integer('PORT', 4100, 1, 65535),
     baseUrl: baseUrl?.origin,

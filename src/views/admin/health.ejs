@@ -29,7 +29,7 @@
 </section>
 <section class="stack narrow">
   <h2>Recovery and records</h2>
-  <dl class="facts"><% for (const [label, record, good] of [['Last backup', backup, 'Finished'], ['Last restore test', restoreTest, 'Passed'], ['Financial records', integrity, 'Agree']]) { %><div><dt><%= label %></dt><dd><% if (!record) { %>Never<% } else { %><span class="tone-<%= record.ok ? 'success' : 'error' %>"><%= record.ok ? good : 'Failed' %></span><br><span class="muted small"><%= formatDate(record.createdAt) %><% if (record.detail) { %><br><%= record.detail %><% } %></span><% } %></dd></div><% } %></dl>
+  <dl class="facts"><% for (const [label, record, good] of [['Last backup', backup, 'Finished'], ...(offsiteOn ? [['Last off-site copy', offsite, 'Checked']] : []), ['Last restore test', restoreTest, 'Passed'], ['Financial records', integrity, 'Agree']]) { %><div><dt><%= label %></dt><dd><% if (!record) { %>Never<% } else { %><span class="tone-<%= record.ok ? 'success' : 'error' %>"><%= record.ok ? good : 'Failed' %></span><br><span class="muted small"><%= formatDate(record.createdAt) %><% if (record.detail) { %><br><%= record.detail %><% } %></span><% } %></dd></div><% } %></dl>
 </section>
 <section class="stack">
   <h2>Closed alerts</h2>

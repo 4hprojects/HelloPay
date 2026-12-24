@@ -105,6 +105,16 @@ async function credits(now) {
   return all ? [problem('credits.unknown', old ? 'warning' : 'info', `${many(all, 'bank credit')} not explained`, 'Find out who paid. It may be a customer who is still waiting.', '/admin/limits')] : [];
 }
 
+/** What the newest copy attempt and the newest good one say about the copies on another service. */
+export function offsiteProblems(latest, good, now) {
+  const age = good ? now - good.createdAt : Infinity;
+  if (latest?.ok && age <= DAY + 2 * HOUR) {
+    return [];
+  }
+  const title = !good ? 'No backup was copied off this machine yet' : latest.ok ? 'The last off-site backup copy is over a day old' : 'The last off-site backup copy failed';
+  return [problem('offsite.old', good && age > 2 * DAY ? 'critical' : 'warning', title, 'Run staging.sh offsite, then read staging.sh logs offsite.', '/admin/health')];
+}
+
 async function recovery(now) {
   const last = (kind) => OperationRecord.findOne({ ...scope, kind }).sort({ createdAt: -1 }).lean();
   const [state, backup, test, integrity] = await Promise.all([SystemState.findById(config.environment).lean(), OperationRecord.findOne({ ...scope, kind: 'backup', ok: true }).sort({ createdAt: -1 }).lean(), last('restore_test'), last('integrity')]);
@@ -115,6 +125,10 @@ async function recovery(now) {
   const age = backup ? now - backup.createdAt : Infinity;
   if (age > DAY + 2 * HOUR) { // a daily job needs some room
     found.push(problem('backup.old', age > 2 * DAY && backup ? 'critical' : 'warning', backup ? 'The last backup is over a day old' : 'There is no backup yet', `Run ${config.environment === 'staging' ? 'staging.sh backup' : 'npm run db:backup'}.`, '/admin/health'));
+  }
+  if (config.offsiteBackups) {
+    const [latest, good] = await Promise.all([last('offsite'), OperationRecord.findOne({ ...scope, kind: 'offsite', ok: true }).sort({ createdAt: -1 }).lean()]);
+    found.push(...offsiteProblems(latest, good, now));
   }
   if (test && !test.ok) {
     found.push(problem('restore.failed', 'critical', 'The last restore test failed', test.detail, '/admin/health'));

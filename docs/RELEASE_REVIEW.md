@@ -61,7 +61,7 @@ Do these yourself in the sandbox. HP-12 closes when each one is acceptable to yo
 
 - Written permission from MariBank and CIMB for business collections, and confirmed PayPal eligibility.
 - Advice on tax, invoices, privacy and how long to keep receipts.
-- Hosting: a server for the staging stack in DEPLOYMENT.md, HTTPS, off-site copies of the backups, and outside monitoring of `/readyz`.
+- Hosting: a server for the staging stack in DEPLOYMENT.md, HTTPS, off-site copies of the backups (prepared for Cloudflare R2, not yet used with a real bucket), and outside monitoring of `/readyz`.
 - One chosen database with scheduled, off-site backups.
 - A decision on the shared Resend account, then a real sending adapter and test.
 - Tests with real, redacted receipts and one real bank statement.

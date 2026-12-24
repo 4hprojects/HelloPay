@@ -27,16 +27,18 @@ So HelloPay runs beside HelloDeploy on the same kind of server, with its own Com
 | notifier | 384 MB | yes | Sends project updates |
 | mongo | 1 GB | no | Password, own replica set, separate users for app and backup |
 | redis | 128 MB | no | Request counters only, nothing to back up |
-| backup | 256 MB | no | Daily at 02:00 Manila time |
+| backup | 384 MB | no | Daily at 02:00 Manila time |
+| offsite | 256 MB | yes | Copies the encrypted backups to Cloudflare R2. Runs only when its settings are filled in |
 
-Limits add up to about 3 GB. Idle use was about 0.3 GB. App containers run without root rights and cannot change their own files.
+Limits add up to about 3.4 GB. Idle use was about 0.3 GB. App containers run without root rights and cannot change their own files.
 
 ### First start on the server
 Needs Docker with Compose, Git, OpenSSL and about 5 GB of disk. Use the server account with user number 1000 if possible, because the backup files belong to it.
 
-1. Clone the private repository and enter its folder.
+1. Clone the repository and enter its folder.
 2. `bash scripts/staging.sh init https://<staging-address>` writes `.env.staging` with random secrets.
 3. Copy `STAGING_ENCRYPTION_KEY` and `STAGING_BACKUP_PASSPHRASE` to a password manager. Without them, backups and proof images cannot be opened.
+   For off-site copies, also fill in the four `STAGING_R2_` settings, as described under Backups.
 4. `bash scripts/staging.sh build`, then `bash scripts/staging.sh up`.
 5. Point the Cloudflare Tunnel hostname at `http://127.0.0.1:4110`. This changes DNS, so it needs its own approval. If Nginx stands between them, set `STAGING_PROXY_HOPS=2`, pass on Cloudflare's `X-Forwarded-Proto`, and allow 12 MB requests.
 6. `bash scripts/staging.sh admin-create <email> "<name>" super_admin`, then `admin-grant` for `finance_admin` and `payment_admin`.
@@ -49,12 +51,21 @@ Needs Docker with Compose, Git, OpenSSL and about 5 GB of disk. Use the server a
 ### Backups
 The backup container writes an encrypted copy of the database and proof images to `STAGING_BACKUP_DIR` every day, reads it back, and catches up after downtime. It removes copies older than 30 days but keeps at least the seven newest. System health warns when the last one is over 26 hours old.
 
-**These copies are on the same machine.** Copy the folder to another machine or a cloud drive every day. That is not set up, because no destination was chosen. The files are encrypted.
+**These copies are on the same machine**, so they are also copied to a private Cloudflare R2 bucket once its settings exist:
+1. Create a private bucket, for example `hellopay-staging-backups`. Leave public access off.
+2. Create an API token with "Object Read & Write" for this bucket only.
+3. Add a lifecycle rule that deletes objects after 90 days. Nothing on the server deletes them.
+4. Enter endpoint, bucket and both key parts in `.env.staging` on the server, then run `up`. Fill in all four, or none.
+
+The `offsite` container copies finished backups within a minute, looks again every hour, and compares the newest one with the bucket by content. It gets only the encrypted files and cannot change them. A removed or changed local file never replaces its copy. System health warns when a copy fails or is over 26 hours old. Whoever takes over the server can still delete the copies with its key; an R2 bucket lock prevents that.
+
+- `bash scripts/staging.sh offsite` copies now.
+- `bash scripts/staging.sh offsite-fetch` lists the copies. With a file name it downloads one into `fetched/` inside the backup folder and prints the path, which `restore-test` and `restore` accept. Delete the file yourself afterwards.
 
 `bash scripts/staging.sh restore-test` restores the newest backup into a temporary database, checks the financial records and proof images, and removes it. Run it every month. For a real restore, use `staging.sh restore` and then the steps in OPERATIONS.md.
 
 ### Test it
-`npm run staging:smoke` starts the whole stack under another name on port 4191, sends a synthetic payment, tests backup, restore and rollback, and removes everything. It takes about 90 seconds.
+`npm run staging:smoke` starts the whole stack under another name on port 4191, sends a synthetic payment, tests backup, off-site copy, restore and rollback, and removes everything. A local S3 server stands in for R2. It takes two to four minutes.
 
 ### Not tested
-A real server, a Cloudflare Tunnel, a public address, an ARM processor, and updates between two different versions.
+A real server, a real R2 bucket, a Cloudflare Tunnel, a public address, an ARM processor, and updates between two different versions.

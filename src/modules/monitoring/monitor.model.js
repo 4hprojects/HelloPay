@@ -41,7 +41,7 @@ const alertSchema = new mongoose.Schema(
 alertSchema.index({ environment: 1, key: 1 }, { name: 'one_open_per_key', unique: true, partialFilterExpression: { closedAt: null } });
 alertSchema.index({ environment: 1, closedAt: -1 });
 
-export const OPERATIONS = Object.freeze(['backup', 'restore_test', 'integrity']);
+export const OPERATIONS = Object.freeze(['backup', 'offsite', 'restore_test', 'integrity']);
 const operationSchema = new mongoose.Schema(
   { environment: { type: String, default: config.environment }, kind: { type: String, enum: OPERATIONS, required: true }, ok: { type: Boolean, required: true }, detail: { type: String, default: '' } },
   { collection: 'operation_records', timestamps: { createdAt: true, updatedAt: false }, versionKey: false },

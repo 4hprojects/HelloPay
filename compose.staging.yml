@@ -33,6 +33,7 @@ x-app: &app
     EVIDENCE_DIR: /data/evidence/${STAGING_DATABASE:?}
     PAYMENT_LIVE_ENABLED: "false"
     EMAIL_PROVIDER: mock
+    OFFSITE_BACKUPS: ${STAGING_R2_BUCKET:+true}
 
 services:
   web:
@@ -123,7 +124,7 @@ services:
     tmpfs: ["/tmp:size=64m,mode=1777"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    mem_limit: 256m
+    mem_limit: 384m
     logging: *logging
     depends_on:
       mongo: { condition: service_healthy }
@@ -141,10 +142,48 @@ services:
       - ${STAGING_BACKUP_DIR:?}:/backups
     networks: [data]
 
+  # Copies the encrypted backups to Cloudflare R2. staging.sh starts it only when the R2 settings exist.
+  # It has internet access, so it gets no database, no proof images and no key that opens a backup.
+  offsite:
+    image: rclone/rclone:1.71.2
+    profiles: [offsite]
+    init: true
+    restart: unless-stopped
+    entrypoint: ["sh", "/ops/offsite.sh"]
+    command: ["schedule"]
+    user: "1000:1000"
+    read_only: true
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 100
+    mem_limit: 256m
+    logging: *logging
+    environment:
+      HOME: /tmp
+      TZ: Asia/Manila
+      BUCKET: ${STAGING_R2_BUCKET:-}
+      RCLONE_CONFIG: ""
+      RCLONE_CONFIG_R2_TYPE: s3
+      RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+      RCLONE_CONFIG_R2_REGION: auto
+      RCLONE_CONFIG_R2_NO_CHECK_BUCKET: "true" # the key may only use objects, not manage buckets
+      RCLONE_CONFIG_R2_ENDPOINT: ${STAGING_R2_ENDPOINT:-}
+      RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${STAGING_R2_ACCESS_KEY_ID:-}
+      RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${STAGING_R2_SECRET_ACCESS_KEY:-}
+      RCLONE_S3_CHUNK_SIZE: 8M
+      RCLONE_TRANSFERS: "2"
+    volumes:
+      - ./ops/staging/offsite.sh:/ops/offsite.sh:ro
+      - ${STAGING_BACKUP_DIR:?}:/backups:ro
+      - ${STAGING_BACKUP_DIR:?}/.offsite:/status
+    networks: [offsite]
+
 networks:
   data:
     internal: true
   edge:
+  offsite:
 
 volumes:
   mongo:

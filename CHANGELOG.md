@@ -1,5 +1,12 @@
 # Changelog
 
+## Off-site backups and test fix — 2026-12-24
+- Staging can copy its encrypted backups to a private Cloudflare R2 bucket. The copies are compared after sending, and removing a file on the server does not remove its copy. It is off until the four `STAGING_R2_` settings are filled in.
+- Added `staging.sh offsite` and `staging.sh offsite-fetch`. System health warns when a copy fails or is over 26 hours old.
+- Fixed during testing: storing the copy result while a backup ran used up the memory of the backup container. The two now take turns, and its limit is 384 MB.
+- Browser tests in CI use two workers, and their shared setup has its own 120-second limit. Before, the setup could pass 30 seconds and fail.
+- Verified locally: lint clean, 222 unit and integration tests, 80 browser tests, the restore rehearsal and the staging smoke test passed. Not tested with a real R2 bucket.
+
 ## Staging files — 2026-12-24
 - Added a container image and a private staging stack: web, receipt worker, notifier, MongoDB, Redis and a daily encrypted backup. `scripts/staging.sh` runs it. Nothing is deployed.
 - The receipt worker has no internet access in staging, and only the web server has a port, on this computer only.

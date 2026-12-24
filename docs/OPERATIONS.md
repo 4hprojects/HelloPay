@@ -27,6 +27,7 @@ Checks run once a minute in the web server and in the notification worker, so on
 | Verification queue, unexplained credits | waiting over a day |
 | Each bank | check overdue, 75, 80, 90, 95 and 100 percent used, over the limit, or numbers that do not match the entries |
 | Backup and restore test | older than 26 hours, older than 31 days or failed |
+| Off-site backup copy, when set up | failed, or older than 26 hours |
 | Financial records | any disagreement, checked every 6 hours |
 | Server | under 10 percent disk free, under 5 percent memory free, or overloaded for 15 minutes |
 
@@ -38,6 +39,7 @@ New alerts marked urgent or "needs attention" also go by email to every Super Ad
 `npm run db:backup` writes an encrypted copy of the local database and the proof images to `backups/`. It refuses when `MONGODB_URI` names another database, because it would then save the wrong data.
 
 - Keep `BACKUP_PASSPHRASE` and `ENCRYPTION_KEY` somewhere other than this machine. Without both, a backup is useless.
+- Staging does the next two points by itself, see DEPLOYMENT.md.
 - Copy the backups to another machine. That is not automatic, and old backups are never deleted.
 - Nothing runs backups by itself yet. Example for cron, every day at 02:00: `0 2 * * * cd /path/to/HelloPay && npm run db:backup`
 

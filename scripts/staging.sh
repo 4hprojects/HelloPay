@@ -16,6 +16,8 @@ Usage: bash scripts/staging.sh <command>
   admin-create <email> "<name>" <role> [project]
   admin-grant <email> <role>
   backup                    make one now
+  offsite                   copy finished backups to R2 now
+  offsite-fetch [file]      list the copies in R2, or download one into the backup folder
   restore-test [file]       restore the newest backup into a temporary database and check it
   restore <file> <new-db>   restore into a new database, on hold
 U
@@ -23,6 +25,16 @@ U
 fail() { echo "$*" >&2; exit 1; }
 # STAGING_* values set in the shell win over the file. Only this script sets them, for one command.
 compose() { docker compose --env-file "$env_file" -p "$project" -f compose.staging.yml "$@"; }
+# The off-site copy runs only when its settings are complete.
+offsite_on() {
+  local name filled=0
+  for name in ENDPOINT BUCKET ACCESS_KEY_ID SECRET_ACCESS_KEY; do
+    [[ -z "$(setting "STAGING_R2_$name")" ]] || filled=$((filled + 1))
+  done
+  [[ "$filled" == 0 || "$filled" == 4 ]] || fail "Fill in all four STAGING_R2_ settings in $env_file, or none"
+  [[ "$filled" == 4 ]]
+}
+need_offsite() { offsite_on || fail "Fill in the STAGING_R2_ settings in $env_file first"; }
 setting() { sed -n "s/^$1=//p" "$env_file" | tail -1; }
 running() { [[ -n "$(compose ps -q --status running "$1" 2>/dev/null)" ]]; }
 as_root() { # database, script written in this file
@@ -53,18 +65,43 @@ build() {
 }
 
 up() {
-  local dir
+  local dir profile=()
+  if offsite_on; then profile=(--profile offsite); fi
   if [[ -n "${1:-}" ]]; then
     docker image inspect "hellopay:$1" > /dev/null 2>&1 || fail "There is no image hellopay:$1"
     sed -i "s/^STAGING_TAG=.*/STAGING_TAG=$1/" "$env_file"
   fi
   dir=$(setting STAGING_BACKUP_DIR)
-  mkdir -p "$dir"
+  mkdir -p "$dir/.offsite"
   [[ "$(id -u)" == 1000 ]] || echo "Note: backups belong to user 1000. Let that user write to $dir, and read backups with sudo." >&2
   if running mongo; then
     compose exec -T backup bash /ops/backup.sh once
   fi
-  compose up -d --wait --wait-timeout 180
+  if [[ ${#profile[@]} == 0 ]]; then
+    compose --profile offsite rm --stop --force offsite > /dev/null 2>&1 || true
+  fi
+  compose "${profile[@]}" up -d --wait --wait-timeout 180
+}
+
+offsite() {
+  need_offsite
+  local ok=true
+  compose --profile offsite exec -T offsite sh /ops/offsite.sh now || ok=false
+  compose exec -T backup bash /ops/backup.sh offsite-result
+  $ok || fail 'FAILED: the off-site copy did not finish'
+}
+offsite_fetch() {
+  need_offsite
+  if [[ -z "${1:-}" ]]; then
+    compose --profile offsite run --rm -T --no-deps offsite list < /dev/null
+    return
+  fi
+  [[ "$1" =~ ^[A-Za-z0-9_]+-[0-9]{8}T[0-9]{6}Z\.archive\.gz\.enc$ ]] || fail 'Name a file from the list: staging.sh offsite-fetch'
+  local dir
+  dir=$(realpath "$(setting STAGING_BACKUP_DIR)")
+  mkdir -p "$dir/.offsite" "$dir/fetched"
+  compose --profile offsite run --rm -T --no-deps -v "$dir/fetched:/fetched" offsite fetch "$1" < /dev/null
+  echo "$dir/fetched/$1"
 }
 
 # Restore file $1 as database $2. Source name comes from the file name.
@@ -128,12 +165,14 @@ case "$command" in
   init) init "$@" ;;
   build) build ;;
   up) up "$@" ;;
-  down) compose down ;;
-  status) compose ps ;;
-  logs) compose logs --tail 200 "$@" ;;
+  down) compose --profile offsite down ;;
+  status) compose --profile offsite ps ;;
+  logs) compose --profile offsite logs --tail 200 "$@" ;;
   admin-create) compose exec web node scripts/create-admin.js "$@" ;;
   admin-grant) compose exec web node scripts/grant-role.js "$@" ;;
   backup) compose exec -T backup bash /ops/backup.sh once ;;
+  offsite) offsite ;;
+  offsite-fetch) offsite_fetch "$@" ;;
   restore-test) restore_test "$@" ;;
   restore) restore "$@" ;;
   *) usage; exit 1 ;;

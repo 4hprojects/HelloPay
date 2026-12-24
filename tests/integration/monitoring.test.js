@@ -14,7 +14,7 @@ import { EmailMessage, EmailUsage } from '../../src/modules/email/email.model.js
 import { ALERTS_PER_DAY, openEmail } from '../../src/modules/email/email.outbox.js';
 import { sendNextEmail } from '../../src/modules/email/email.service.js';
 import { createMockProvider } from '../../src/modules/email/mock-provider.js';
-import { BEAT_LIMIT_MS, CHECKS, collectProblems } from '../../src/modules/monitoring/checks.js';
+import { BEAT_LIMIT_MS, CHECKS, collectProblems, offsiteProblems } from '../../src/modules/monitoring/checks.js';
 import { holdAfterRestore, outboundHeld, releaseHold } from '../../src/modules/monitoring/hold.js';
 import { checkIntegrity } from '../../src/modules/monitoring/integrity.js';
 import { Alert, OperationRecord, SystemState, WorkerHeartbeat } from '../../src/modules/monitoring/monitor.model.js';
@@ -118,6 +118,20 @@ test('backups, restore tests and failed record checks are noticed', async () => 
   await add('integrity', false);
   await add('restore_test', false);
   assert.deepEqual((await keys('recovery')).sort(), ['integrity.failed:critical', 'restore.failed:critical']);
+});
+
+test('a failed, old or missing off-site copy is noticed', () => {
+  const now = new Date();
+  const record = (ok, age) => ({ ok, createdAt: new Date(now - age) });
+  const level = (latest, good) => offsiteProblems(latest, good, now).map((item) => item.severity);
+  const fresh = record(true, DAY / 24);
+  assert.deepEqual(level(fresh, fresh), []);
+  assert.deepEqual(level(null, null), ['warning']);
+  assert.deepEqual(level(record(false, 0), null), ['warning']);
+  assert.deepEqual(level(record(false, 0), fresh), ['warning']);
+  assert.deepEqual(level(record(false, 0), record(true, 3 * DAY)), ['critical']);
+  const old = record(true, 1.2 * DAY);
+  assert.deepEqual(level(old, old), ['warning']);
 });
 
 test('a health check that breaks is an alert itself', async () => {

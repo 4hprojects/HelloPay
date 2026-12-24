@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Encrypted copies of the database and proof images. Runs inside the backup container.
-# Usage: backup.sh once | schedule
+# Usage: backup.sh once | schedule | offsite-result
 set -euo pipefail
 umask 077
 export BACKUP_PASSPHRASE
@@ -8,9 +8,9 @@ seal() { openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:BACKUP_PA
 unseal() { openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE; }
 say() { echo "$(date -Is) $*"; }
 
-record() { # true|false, detail
-  OK="$1" DETAIL="$2" mongosh --quiet --nodb --eval '
-    connect(process.env.BACKUP_URI).operation_records.insertOne({ environment: "staging", kind: "backup", ok: process.env.OK === "true", detail: process.env.DETAIL, createdAt: new Date() })' > /dev/null
+record() { # backup|offsite, true|false, detail
+  KIND="$1" OK="$2" DETAIL="$3" mongosh --quiet --nodb --eval '
+    connect(process.env.BACKUP_URI).operation_records.insertOne({ environment: "staging", kind: process.env.KIND, ok: process.env.OK === "true", detail: process.env.DETAIL, createdAt: new Date() })' > /dev/null
 }
 
 # Write one encrypted file, then read it back: a file that cannot be opened is not a backup.
@@ -41,7 +41,7 @@ once() {
   sha256sum "${files[@]}" > "$name.sha256.partial"
   mv "$name.sha256.partial" "$name.archive.gz.enc.sha256" # last: its presence marks a complete backup
   trap - EXIT
-  record true "$name.archive.gz.enc"
+  record backup true "$name.archive.gz.enc"
   prune
   echo "$name.archive.gz.enc"
 }
@@ -54,6 +54,20 @@ prune() {
     base="${sum%.archive.gz.enc.sha256}"
     rm -f "/backups/$sum" "/backups/$base.archive.gz.enc" "/backups/$base.evidence.tar.enc"
   done
+}
+
+# Store the result that the offsite container left. It has no database access.
+offsite_result() {
+  local folder=/backups/.offsite at ok detail
+  [[ -f "$folder/result" ]] && ! cmp -s "$folder/result" "$folder/recorded" || return 0
+  # Wait for a running backup: a dump and this together need more memory than the container has.
+  exec 9> /backups/.lock
+  flock -w 600 9
+  cp "$folder/result" /tmp/offsite
+  read -r at ok detail < /tmp/offsite
+  [[ "$at" =~ ^[0-9]+$ && "$ok" =~ ^(true|false)$ ]] || return 1
+  record offsite "$ok" "${detail:0:200}"
+  cp /tmp/offsite "$folder/recorded"
 }
 
 schedule() {
@@ -71,10 +85,11 @@ schedule() {
         say "backup finished: $file"
       else
         say "backup FAILED, next try in 30 minutes" >&2
-        record false 'See the log of the backup container' || true
+        record backup false 'See the log of the backup container' || true
         sleep 1800 & wait $!
       fi
     fi
+    bash "$0" offsite-result || say 'could not store the off-site result' >&2
     sleep 60 & wait $!
   done
 }
@@ -82,5 +97,6 @@ schedule() {
 case "${1:-}" in
   once) once ;;
   schedule) schedule ;;
-  *) echo 'Usage: backup.sh once | schedule' >&2; exit 1 ;;
+  offsite-result) offsite_result ;;
+  *) echo 'Usage: backup.sh once | schedule | offsite-result' >&2; exit 1 ;;
 esac
