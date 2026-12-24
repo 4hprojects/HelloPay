@@ -1,0 +1,3 @@
+<div class="field"><label for="name">Name</label><input id="name" name="name" maxlength="80" value="<%= values.name || '' %>" aria-describedby="name-help" required><p class="muted small" id="name-help">Customers see this on the checkout page.</p></div>
+<div class="field"><label for="origins">Return addresses</label><textarea id="origins" name="origins" rows="3" aria-describedby="origins-help" required><%= values.origins || '' %></textarea><p class="muted small" id="origins-help">Sites customers may return to, one per line. Example: https://hellorun.online</p></div>
+<div class="field"><label for="supportEmail">Support email (optional)</label><input id="supportEmail" name="supportEmail" type="email" maxlength="254" value="<%= values.supportEmail || '' %>"></div>

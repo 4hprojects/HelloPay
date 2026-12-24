@@ -1,0 +1,44 @@
+<%- include('../partials/admin-start', { title, section: '/admin/projects', scripts: ['copy.js'] }) %>
+<div><a href="/admin/projects">Projects</a><h1><%= project.name %></h1></div>
+<%- include('../partials/form-error', { error }) %>
+<% if (issuedKey) { %>
+<section class="notice" role="status"><%- icon('info') %><div class="stack">
+  <h2>Copy this key now</h2>
+  <p>It is not shown again. Keep it on the project's server, never in a browser or repository.</p>
+  <p class="mono" id="issued-key"><%= issuedKey %></p>
+  <div><button class="hp-button hp-button-secondary" type="button" data-copy="<%= issuedKey %>"><%- icon('copy') %><span>Copy key</span></button></div>
+</div></section>
+<% } %>
+<section class="stack">
+  <h2>Keys</h2>
+  <div class="table-scroll" role="region" aria-label="Project keys" tabindex="0">
+    <% if (credentials.length === 0) { %><p class="empty">No keys yet.</p><% } else { %>
+    <table>
+      <thead><tr><th scope="col">Name</th><th scope="col">Starts with</th><th scope="col">Allows</th><th scope="col">Expires</th><th scope="col">Last used</th><th scope="col">Action</th></tr></thead>
+      <tbody><% for (const key of credentials) { %>
+        <tr><td><%= key.label %></td><td class="mono">hp_test_<%= key.prefix.slice(0, 6) %></td><td><%= key.scopes.map((scope) => scope.split(':')[1]).join(', ') %></td><td><%= formatDate(key.expiresAt) %></td><td><%= key.lastUsedAt ? formatDate(key.lastUsedAt) : 'Never' %></td>
+        <td><% if (key.revokedAt) { %>Revoked<% } else { %><form method="post" action="/admin/projects/<%= project._id %>/keys/<%= key._id %>/revoke"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="hp-button hp-button-danger" type="submit">Revoke <span class="visually-hidden"><%= key.label %></span></button></form><% } %></td></tr>
+      <% } %></tbody>
+    </table><% } %>
+  </div>
+  <form class="stack narrow" method="post" action="/admin/projects/<%= project._id %>/keys">
+    <h3>Create a key</h3>
+    <p class="muted small">Keys last 90 days. To replace one, create the new key, switch the project over, then revoke the old key.</p>
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="field"><label for="label">Key name</label><input id="label" name="label" maxlength="60" required></div>
+    <fieldset class="methods"><legend class="label">Allow</legend>
+      <% for (const scope of scopes) { %><label class="check"><input type="checkbox" name="scopes" value="<%= scope %>" checked><%= { 'payments:create': 'Create payments', 'payments:read': 'Read payments', 'payments:cancel': 'Cancel payments' }[scope] %></label><% } %>
+    </fieldset>
+    <div><button class="hp-button hp-button-secondary" type="submit">Create key</button></div>
+  </form>
+</section>
+<hr class="rule">
+<form class="stack narrow" method="post" action="/admin/projects/<%= project._id %>">
+  <h2>Settings</h2>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <%- include('../partials/project-fields', { values }) %>
+  <label class="check"><input type="checkbox" name="enabled" <%= values.enabled ? 'checked' : '' %>>Allow new checkouts</label>
+  <div class="field"><label for="reason">Reason for the change</label><input id="reason" name="reason" minlength="5" maxlength="500" required></div>
+  <div><button class="hp-button hp-button-primary" type="submit">Save settings</button></div>
+</form>
+<%- include('../partials/admin-end') %>

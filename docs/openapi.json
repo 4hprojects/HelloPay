@@ -1,0 +1,858 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "HelloPay API",
+    "version": "1.0.0-sandbox",
+    "description": "Server-to-server only. Never call it from a browser or treat a customer redirect as proof of payment. Sandbox: no real money."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:4100/api/v1",
+      "description": "Local sandbox"
+    }
+  ],
+  "security": [
+    {
+      "projectKey": []
+    }
+  ],
+  "paths": {
+    "/payments": {
+      "post": {
+        "summary": "Create a payment session",
+        "description": "Repeating a request with the same Idempotency-Key and body returns the same payment and checkout link.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePayment"
+              },
+              "example": {
+                "orderId": "HR-001",
+                "description": "Finisher bundle",
+                "amountMinor": 109900,
+                "currency": "PHP",
+                "customer": {
+                  "id": "demo",
+                  "email": "customer@example.com"
+                },
+                "returnUrl": "https://hellorun.online/orders/HR-001"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The payment already existed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedPayment"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedPayment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, expired or revoked key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key or project does not allow this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with an earlier request or the current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Well-formed but not acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payments/{id}": {
+      "get": {
+        "summary": "Read a payment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "HP-DEMO234567"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Payment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Payment"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, expired or revoked key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key or project does not allow this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown payment, or one that belongs to another project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payments/{id}/status": {
+      "get": {
+        "summary": "Read only the status",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "HP-DEMO234567"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, expired or revoked key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key or project does not allow this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown payment, or one that belongs to another project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payments/{id}/cancel": {
+      "post": {
+        "summary": "Cancel an unpaid, open payment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "HP-DEMO234567"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, expired or revoked key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key or project does not allow this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown payment, or one that belongs to another project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with an earlier request or the current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payment-methods": {
+      "get": {
+        "summary": "List methods for an amount",
+        "parameters": [
+          {
+            "name": "currency",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PHP",
+                "USD"
+              ]
+            }
+          },
+          {
+            "name": "amountMinor",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 25000000,
+              "description": "Integer minor units: 109900 means PHP 1,099.00"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Methods",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Methods"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, wrong, expired or revoked key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key or project does not allow this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Well-formed but not acceptable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "projectKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Project key, for example hp_test_..."
+      }
+    },
+    "schemas": {
+      "CreatePayment": {
+        "type": "object",
+        "required": [
+          "orderId",
+          "description",
+          "amountMinor",
+          "currency",
+          "customer",
+          "returnUrl"
+        ],
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 140
+          },
+          "amountMinor": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 25000000,
+            "description": "Integer minor units: 109900 means PHP 1,099.00"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "PHP",
+              "USD"
+            ]
+          },
+          "customer": {
+            "type": "object",
+            "required": [
+              "id",
+              "email"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "email": {
+                "type": "string",
+                "format": "email"
+              }
+            },
+            "additionalProperties": false
+          },
+          "returnUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "projectId": {
+            "type": "string",
+            "description": "Optional. Must match the key."
+          }
+        },
+        "additionalProperties": false
+      },
+      "Status": {
+        "type": "object",
+        "required": [
+          "paymentId",
+          "orderId",
+          "status",
+          "version",
+          "amountMinor",
+          "currency",
+          "verifiedAt"
+        ],
+        "properties": {
+          "paymentId": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "awaiting_payment",
+              "proof_submitted",
+              "processing",
+              "pending_manual_verification",
+              "review_required",
+              "correction_required",
+              "expired",
+              "cancelled",
+              "rejected",
+              "verified",
+              "refund_pending",
+              "partially_refunded",
+              "disputed",
+              "refunded",
+              "reversed"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Increases with each state change. Ignore older versions."
+          },
+          "amountMinor": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 25000000,
+            "description": "Integer minor units: 109900 means PHP 1,099.00"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "PHP",
+              "USD"
+            ]
+          },
+          "verifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Payment": {
+        "type": "object",
+        "required": [
+          "paymentId",
+          "orderId",
+          "status",
+          "version",
+          "amountMinor",
+          "currency",
+          "verifiedAt",
+          "description",
+          "customer",
+          "returnUrl",
+          "expiresAt",
+          "createdAt"
+        ],
+        "properties": {
+          "paymentId": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "awaiting_payment",
+              "proof_submitted",
+              "processing",
+              "pending_manual_verification",
+              "review_required",
+              "correction_required",
+              "expired",
+              "cancelled",
+              "rejected",
+              "verified",
+              "refund_pending",
+              "partially_refunded",
+              "disputed",
+              "refunded",
+              "reversed"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Increases with each state change. Ignore older versions."
+          },
+          "amountMinor": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 25000000,
+            "description": "Integer minor units: 109900 means PHP 1,099.00"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "PHP",
+              "USD"
+            ]
+          },
+          "verifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "description": {
+            "type": "string"
+          },
+          "customer": {
+            "type": "object",
+            "required": [
+              "id",
+              "email"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string",
+                "description": "Masked"
+              }
+            },
+            "additionalProperties": false
+          },
+          "returnUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreatedPayment": {
+        "type": "object",
+        "required": [
+          "paymentId",
+          "orderId",
+          "status",
+          "version",
+          "amountMinor",
+          "currency",
+          "verifiedAt",
+          "description",
+          "customer",
+          "returnUrl",
+          "expiresAt",
+          "createdAt",
+          "checkoutUrl"
+        ],
+        "properties": {
+          "paymentId": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "awaiting_payment",
+              "proof_submitted",
+              "processing",
+              "pending_manual_verification",
+              "review_required",
+              "correction_required",
+              "expired",
+              "cancelled",
+              "rejected",
+              "verified",
+              "refund_pending",
+              "partially_refunded",
+              "disputed",
+              "refunded",
+              "reversed"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Increases with each state change. Ignore older versions."
+          },
+          "amountMinor": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 25000000,
+            "description": "Integer minor units: 109900 means PHP 1,099.00"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "PHP",
+              "USD"
+            ]
+          },
+          "verifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "description": {
+            "type": "string"
+          },
+          "customer": {
+            "type": "object",
+            "required": [
+              "id",
+              "email"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string",
+                "description": "Masked"
+              }
+            },
+            "additionalProperties": false
+          },
+          "returnUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "checkoutUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Secret link. Send it only to the customer and do not log it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "Methods": {
+        "type": "object",
+        "required": [
+          "methods"
+        ],
+        "properties": {
+          "methods": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "provider",
+                "displayName",
+                "kind",
+                "available"
+              ],
+              "properties": {
+                "provider": {
+                  "type": "string"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "manual_qr",
+                    "redirect"
+                  ]
+                },
+                "available": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "correlationId"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "correlationId": {
+                "type": "string"
+              },
+              "details": {}
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

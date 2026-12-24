@@ -1,0 +1,176 @@
+import { randomInt, randomUUID } from 'node:crypto';
+import { config } from '../../config/index.js';
+import { decrypt, encrypt, randomToken, sha256 } from '../../lib/crypto.js';
+import { withTransaction } from '../../lib/database.js';
+import { AppError, isDuplicateKey, notFound } from '../../lib/errors.js';
+import { Payment, PaymentEvent } from './payment.model.js';
+import { canTransition } from './states.js';
+
+const ID_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // no 0/O or 1/I: customers may type it
+const TOKEN_PURPOSE = 'payment.checkout_token';
+const SYSTEM = { actorType: 'system', actorId: null };
+
+const newPublicId = () =>
+  `HP-${Array.from({ length: 10 }, () => ID_ALPHABET[randomInt(ID_ALPHABET.length)]).join('')}`;
+
+export const checkoutUrl = (payment) =>
+  `${config.baseUrl}/checkout/${decrypt(payment.tokenSealed, TOKEN_PURPOSE)}`;
+
+const recordEvent = (payment, fromState, actor, reason, session) =>
+  PaymentEvent.create(
+    [
+      {
+        eventId: randomUUID(),
+        paymentId: payment._id,
+        projectId: payment.projectId,
+        sequence: payment.version,
+        fromState,
+        toState: payment.state,
+        actorType: actor.actorType,
+        actorId: actor.actorId,
+        reason: reason ?? null,
+      },
+    ],
+    { session },
+  );
+
+/** Create a payment, or return the one an identical earlier request created. */
+export async function createPayment({ project, input, requestHash, idempotencyKey, actor }) {
+  const replay = async () => {
+    const existing = await Payment.findOne({ projectId: project._id, idempotencyKey });
+    if (existing && existing.requestHash !== requestHash) {
+      throw new AppError(409, 'IDEMPOTENCY_CONFLICT', 'This Idempotency-Key was used with a different request.');
+    }
+    return existing;
+  };
+
+  const earlier = await replay();
+  if (earlier) {
+    return { payment: await expireIfDue(earlier), created: false };
+  }
+  if (!project.enabled) {
+    throw new AppError(403, 'PROJECT_DISABLED', 'New checkouts are paused for this project.');
+  }
+
+  const token = randomToken(32);
+  try {
+    const payment = await withTransaction(async (session) => {
+      const [created] = await Payment.create(
+        [
+          {
+            ...input,
+            publicId: newPublicId(),
+            projectId: project._id,
+            idempotencyKey,
+            requestHash,
+            tokenHash: sha256(token),
+            tokenSealed: encrypt(token, TOKEN_PURPOSE),
+            state: 'awaiting_payment',
+            version: 1,
+            holdsOrder: true,
+            expiresAt: new Date(Date.now() + config.sessionMinutes * 60_000),
+          },
+        ],
+        { session },
+      );
+      await recordEvent(created, null, actor, null, session);
+      return created;
+    });
+    return { payment, created: true };
+  } catch (error) {
+    if (!isDuplicateKey(error)) {
+      throw error;
+    }
+    // A parallel request won. Same key: return its payment. Same order: refuse a second checkout.
+    const winner = await replay();
+    if (winner) {
+      return { payment: winner, created: false };
+    }
+    const active = await Payment.findOne({ projectId: project._id, orderId: input.orderId, holdsOrder: true });
+    if (!active) {
+      throw error;
+    }
+    const current = await expireIfDue(active);
+    if (!current.holdsOrder) {
+      return createPayment({ project, input, requestHash, idempotencyKey, actor });
+    }
+    throw new AppError(409, 'ORDER_HAS_ACTIVE_PAYMENT', 'This order already has a payment that is open, under review or paid.', {
+      paymentId: current.publicId,
+      status: current.state,
+    });
+  }
+}
+
+/**
+ * Move a payment to another state and append the matching event.
+ * The version check makes parallel changes fail instead of overwriting each other.
+ */
+export async function transition(payment, toState, { actor, reason, set = {} }, session) {
+  if (toState === 'verified') {
+    // Approval must allocate an actual bank credit. That ledger arrives in HP-07.
+    throw new AppError(409, 'VERIFICATION_UNAVAILABLE', 'Payments cannot be verified before reconciliation exists.');
+  }
+  if (!canTransition(payment.state, toState)) {
+    throw new AppError(409, 'INVALID_STATE', 'This payment can no longer be changed that way.');
+  }
+  const updated = await Payment.findOneAndUpdate(
+    { _id: payment._id, version: payment.version, state: payment.state },
+    { $set: { ...set, state: toState }, $inc: { version: 1 } },
+    { session, returnDocument: 'after', runValidators: true },
+  );
+  if (!updated) {
+    throw new AppError(409, 'VERSION_CONFLICT', 'This payment just changed. Refresh and try again.');
+  }
+  await recordEvent(updated, payment.state, actor, reason, session);
+  return updated;
+}
+
+/** Close a session whose time has passed. Returns the current payment. */
+export async function expireIfDue(payment) {
+  if (payment.state !== 'awaiting_payment' || payment.expiresAt > new Date()) {
+    return payment;
+  }
+  try {
+    return await withTransaction((session) =>
+      transition(
+        payment,
+        'expired',
+        {
+          actor: SYSTEM,
+          reason: 'Session time ended',
+          // After a QR was shown the customer may already have paid, so keep blocking a second checkout.
+          set: { holdsOrder: Boolean(payment.qrShownAt) },
+        },
+        session,
+      ),
+    );
+  } catch (error) {
+    if (error.code !== 'VERSION_CONFLICT') {
+      throw error;
+    }
+    return Payment.findById(payment._id);
+  }
+}
+
+/** Load one of the project's payments. Another tenant's payment looks the same as a missing one. */
+export async function findProjectPayment(project, publicId) {
+  const payment = await Payment.findOne({ projectId: project._id, publicId: String(publicId) });
+  if (!payment) {
+    throw notFound('That payment does not exist.');
+  }
+  return expireIfDue(payment);
+}
+
+/** The project gives up an unpaid session. Late proof is still accepted afterwards. */
+export async function cancelPayment(project, publicId, actor) {
+  const payment = await findProjectPayment(project, publicId);
+  if (payment.state === 'cancelled') {
+    return payment;
+  }
+  if (payment.state !== 'awaiting_payment') {
+    throw new AppError(409, 'NOT_CANCELLABLE', 'Only an unpaid, open payment can be cancelled.', { status: payment.state });
+  }
+  return withTransaction((session) =>
+    transition(payment, 'cancelled', { actor, reason: 'Cancelled by project', set: { holdsOrder: false } }, session),
+  );
+}

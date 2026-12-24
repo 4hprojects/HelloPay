@@ -1,0 +1,14 @@
+<%- include('../partials/admin-start', { title, section: '/admin/projects' }) %>
+<div class="row between"><h1>Projects</h1><a class="hp-button hp-button-primary" href="/admin/projects/new">New project</a></div>
+<div class="table-scroll" role="region" aria-label="Projects" tabindex="0">
+  <% if (projects.length === 0) { %><p class="empty">No projects yet. Create one to get a key for its server.</p><% } else { %>
+  <table>
+    <thead><tr><th scope="col">Name</th><th scope="col">Short ID</th><th scope="col">Checkouts</th><th scope="col">Return addresses</th></tr></thead>
+    <tbody><% for (const project of projects) { %>
+      <tr><td><a href="/admin/projects/<%= project._id %>"><%= project.name %></a></td><td class="mono"><%= project.slug %></td>
+      <td><span class="status <%= project.enabled ? 'tone-success' : 'tone-unavailable' %>"><%- icon(project.enabled ? 'check' : 'ban') %><%= project.enabled ? 'On' : 'Paused' %></span></td>
+      <td><%= project.allowedReturnOrigins.join(', ') %></td></tr>
+    <% } %></tbody>
+  </table><% } %>
+</div>
+<%- include('../partials/admin-end') %>

@@ -9,6 +9,7 @@ import {
 } from '../../middleware/auth.js';
 import { csrf, noStore } from '../../middleware/security.js';
 import { AuditLog, writeAudit } from '../audit/audit.js';
+import { createProjectAdminRouter } from '../projects/project.admin.js';
 import {
   beginMfaEnrolment,
   checkPassword,
@@ -134,6 +135,8 @@ export function createAdminRouter(limiters) {
     res.clearCookie('hellopay.sid', { path: '/admin' });
     res.redirect(303, '/admin/login');
   });
+
+  router.use('/projects', createProjectAdminRouter());
 
   router.get('/audit', requirePermission('audit.read'), requireRecentAuth, async (_req, res) => {
     const entries = await AuditLog.find().sort({ _id: -1 }).limit(100).lean();

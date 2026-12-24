@@ -7,8 +7,9 @@ import { AppError, notFound } from './lib/errors.js';
 import { logger } from './lib/logger.js';
 import * as present from './lib/present.js';
 import { createLimiters } from './middleware/rate-limit.js';
-import { correlationId, requestLog, securityHeaders } from './middleware/security.js';
+import { correlationId, noStore, requestLog, securityHeaders } from './middleware/security.js';
 import { createAdminRouter } from './modules/auth/admin.routes.js';
+import { createApiRouter } from './modules/payments/api.routes.js';
 
 const local = (path) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -55,6 +56,7 @@ export function createApp({ redis = null } = {}) {
     res.status(ready ? 200 : 503).json({ status: ready ? 'ready' : 'unavailable' });
   });
 
+  app.use('/api/v1', noStore, createApiRouter(limiters));
   app.use('/admin', createAdminRouter(limiters));
   app.get('/', (_req, res) => {
     res.render('home', { title: 'HelloPay' });

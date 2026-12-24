@@ -1,5 +1,11 @@
 # Changelog
 
+## HP-02 — 2026-12-24
+- Added projects, return address allowlists and hashed project keys that expire, carry permissions and can be revoked.
+- Added the payment API (create, read, status, cancel, methods) with idempotency, tenant isolation and docs/openapi.json.
+- Added the payment state machine with version checks and append-only events. Moving a payment to verified is refused until HP-07.
+- Verified locally on Node 22: lint clean, 60 tests passed, including T01 to T04 and the return address part of T28.
+
 ## HP-01 — 2026-12-24
 - Added the Express application, fail-closed configuration, encrypted secrets, append-only audit log and health endpoints.
 - Added admin sign-in with mandatory authenticator codes, one-time recovery codes, lockout, re-confirmation and project-scoped roles.

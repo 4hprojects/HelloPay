@@ -8,6 +8,7 @@ import { config } from '../../src/config/index.js';
 import { connectDatabase } from '../../src/lib/database.js';
 import { createUser } from '../../src/modules/auth/auth.service.js';
 import { currentStep, totpCode } from '../../src/modules/auth/totp.js';
+import { createProject, issueCredential } from '../../src/modules/projects/project.service.js';
 
 export const PASSWORD = 'correct horse battery';
 
@@ -61,3 +62,33 @@ export async function signIn(app, user) {
   const recoveryCodes = [...done.text.matchAll(/<li>([A-Z2-7-]{19})<\/li>/g)].map((match) => match[1]);
   return { agent, secret, step, recoveryCodes };
 }
+
+const TEST_ACTOR = { actorType: 'system', actorId: 'test' };
+
+/** Create a project with a key. Optional overrides: scopes. */
+export async function makeProject({ scopes = ['payments:create', 'payments:read', 'payments:cancel'] } = {}) {
+  counter += 1;
+  const project = await createProject(
+    { slug: `shop-${counter}`, name: `Shop ${counter}`, origins: 'https://shop.example.test', supportEmail: 'help@example.test' },
+    TEST_ACTOR,
+  );
+  const { key, credential } = await issueCredential(project, { label: 'test', scopes }, TEST_ACTOR);
+  return { project, key, credential };
+}
+
+export const paymentBody = (overrides = {}) => ({
+  orderId: `ORDER-${(counter += 1)}`,
+  description: 'Finisher bundle',
+  amountMinor: 109_900,
+  currency: 'PHP',
+  customer: { id: 'runner-1', email: 'runner@example.test' },
+  returnUrl: 'https://shop.example.test/orders/1',
+  ...overrides,
+});
+
+export const createViaApi = (app, key, body = paymentBody(), idempotencyKey = `key-${(counter += 1)}-abcdef`) =>
+  request(app)
+    .post('/api/v1/payments')
+    .set('Authorization', `Bearer ${key}`)
+    .set('Idempotency-Key', idempotencyKey)
+    .send(body);

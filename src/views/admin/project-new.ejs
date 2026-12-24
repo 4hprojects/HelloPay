@@ -1,0 +1,10 @@
+<%- include('../partials/admin-start', { title, section: '/admin/projects' }) %>
+<form class="stack narrow" method="post" action="/admin/projects">
+  <h1>New project</h1>
+  <%- include('../partials/form-error', { error }) %>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <div class="field"><label for="slug">Short ID</label><input id="slug" name="slug" maxlength="40" value="<%= values.slug || '' %>" spellcheck="false" aria-describedby="slug-help" required><p class="muted small" id="slug-help">Lowercase letters, digits and hyphens. It cannot be changed later.</p></div>
+  <%- include('../partials/project-fields', { values }) %>
+  <button class="hp-button hp-button-primary" type="submit">Create project</button>
+</form>
+<%- include('../partials/admin-end') %>
