@@ -33,6 +33,7 @@
     "test:integration": "node --test \"tests/integration/**/*.test.js\"",
     "test:e2e": "playwright test",
     "test:load": "node --env-file=.env scripts/load-test.js",
+    "staging:smoke": "node scripts/staging-smoke.js",
     "fixtures:receipts": "node scripts/make-receipt-fixtures.js",
     "screenshots": "CAPTURE=1 playwright test"
   },

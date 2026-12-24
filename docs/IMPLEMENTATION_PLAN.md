@@ -39,6 +39,7 @@ Per phase: record status, branch/commit, evidence paths, implementation decision
 | HP-10 | Built and tested locally. Outside monitoring, scheduled backups and a month-end snapshot are open | tests/integration/monitoring.test.js, reports.test.js, tests/unit/csv.test.js, OPERATIONS.md, screenshots/admin-health.png, admin-reports.png |
 | HP-11 | Built and tested locally. HelloRun commit 777c7fb on its local branch `feat/hellopay-shop-pilot`, off by default, not pushed | HelloRun tests/hellopay-shop.unit.test.js and hellopay-shop.integration.test.js, scripts/seed-hellorun.js |
 | HP-12 | Security, load and dispute work done locally. Owner acceptance is open | RELEASE_REVIEW.md, tests/integration/security.test.js, review.test.js, scripts/load-test.js |
+| Staging files | Ready and tested on one computer. Nothing is deployed | DEPLOYMENT.md, scripts/staging-smoke.js |
 | HP-13 onward | Not started. Needs bank and legal permission and a separate release approval | RELEASE_REVIEW.md |
 
 Decisions made while building:

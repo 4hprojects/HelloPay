@@ -1,0 +1,10 @@
+# Nothing enters the build unless it is listed here, so secrets and backups cannot.
+*
+!package.json
+!package-lock.json
+!src
+!scripts/create-admin.js
+!scripts/grant-role.js
+!scripts/check-integrity.js
+!scripts/hold-restored.js
+!scripts/local-database.js

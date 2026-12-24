@@ -25,3 +25,10 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps chromium-headless-shell
       - run: npm run test:e2e
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t hellopay:ci .
+      - run: docker run --rm --network none --read-only hellopay:ci node -e "Promise.all([import('sharp'), import('argon2'), import('tesseract.js')]).then(() => console.log('ok'))"

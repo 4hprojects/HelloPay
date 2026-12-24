@@ -1,5 +1,13 @@
 # Changelog
 
+## Staging files — 2026-12-24
+- Added a container image and a private staging stack: web, receipt worker, notifier, MongoDB, Redis and a daily encrypted backup. `scripts/staging.sh` runs it. Nothing is deployed.
+- The receipt worker has no internet access in staging, and only the web server has a port, on this computer only.
+- Added `npm run staging:smoke`, which proves start, payment, backup, restore and rollback, then removes itself.
+- Fixed: a very large photo could be refused as unreadable when the server has little temporary space. Damaged files are still refused.
+- System health now warns about backups after 26 hours, so a daily job does not cause false alerts.
+
+
 ## HP-12 — 2026-12-24
 - Finance Admins can mark a payment as disputed, close the dispute, or record that the bank took the money back. A reversal needs the actual money-out entry and never frees the monthly limit.
 - Choosing a bank stays fast when many customers do it at once. The first load test found waits of up to 4.3 seconds; now the slowest was 1.1 seconds.

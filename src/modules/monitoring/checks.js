@@ -113,13 +113,13 @@ async function recovery(now) {
     found.push(problem('recovery.hold', 'critical', 'This is a restored copy: sending is off', 'Follow the restore steps, then turn sending on.', '/admin/health'));
   }
   const age = backup ? now - backup.createdAt : Infinity;
-  if (age > DAY) {
-    found.push(problem('backup.old', age > 2 * DAY && backup ? 'critical' : 'warning', backup ? 'The last backup is over a day old' : 'There is no backup yet', 'Run npm run db:backup.', '/admin/health'));
+  if (age > DAY + 2 * HOUR) { // a daily job needs some room
+    found.push(problem('backup.old', age > 2 * DAY && backup ? 'critical' : 'warning', backup ? 'The last backup is over a day old' : 'There is no backup yet', `Run ${config.environment === 'staging' ? 'staging.sh backup' : 'npm run db:backup'}.`, '/admin/health'));
   }
   if (test && !test.ok) {
     found.push(problem('restore.failed', 'critical', 'The last restore test failed', test.detail, '/admin/health'));
   } else if (!test || now - test.createdAt > 31 * DAY) {
-    found.push(problem('restore.old', 'info', test ? 'The last restore test is over a month old' : 'No restore test is recorded', 'Run npm run db:rehearse.', '/admin/health'));
+    found.push(problem('restore.old', 'info', test ? 'The last restore test is over a month old' : 'No restore test is recorded', `Run ${config.environment === 'staging' ? 'staging.sh restore-test' : 'npm run db:rehearse'}.`, '/admin/health'));
   }
   if (integrity && !integrity.ok) {
     found.push(problem('integrity.failed', 'critical', 'Financial records do not agree', `${integrity.detail}. Stop approving payments and contact the developer.`, '/admin/health'));

@@ -30,7 +30,9 @@ export async function inspectImage(buffer) {
   try {
     metadata = await sharp(buffer, options).timeout({ seconds: 10 }).metadata();
     if (metadata.format === type.format && (metadata.pages ?? 1) === 1) {
-      await sharp(buffer, options).timeout({ seconds: 10 }).stats(); // decode every pixel to catch damaged files
+      // Decode every pixel to catch damaged files. Shrinking works row by row: reading all pixels at once
+      // would write a large photo to a temporary file, and a container has little room for that.
+      await sharp(buffer, options).timeout({ seconds: 10 }).resize(64, 64, { fit: 'fill', fastShrinkOnLoad: false }).raw().toBuffer();
     }
   } catch (error) {
     if (/pixel limit/i.test(error.message)) {

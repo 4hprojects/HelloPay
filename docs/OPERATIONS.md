@@ -1,6 +1,6 @@
 # Operations
 
-How to run HelloPay day to day, and what to do when something breaks. Everything here is for the local sandbox. Hosting is decided before HP-12.
+How to run HelloPay day to day, and what to do when something breaks. Commands here are for the local sandbox. For the staging server, use the matching `scripts/staging.sh` commands in DEPLOYMENT.md.
 
 ## Every day
 1. Open **System health**. Handle urgent alerts first.
@@ -26,7 +26,7 @@ Checks run once a minute in the web server and in the notification worker, so on
 | Receipts, project updates, emails | waiting over 5 minutes, failed, or paused by a limit |
 | Verification queue, unexplained credits | waiting over a day |
 | Each bank | check overdue, 75, 80, 90, 95 and 100 percent used, over the limit, or numbers that do not match the entries |
-| Backup and restore test | older than one day, older than 31 days or failed |
+| Backup and restore test | older than 26 hours, older than 31 days or failed |
 | Financial records | any disagreement, checked every 6 hours |
 | Server | under 10 percent disk free, under 5 percent memory free, or overloaded for 15 minutes |
 

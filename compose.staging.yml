@@ -1,0 +1,151 @@
+# Private staging: sample QR codes and pretend email only. Run it with scripts/staging.sh.
+name: hellopay-staging
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
+
+x-app: &app
+  image: hellopay:${STAGING_TAG:?run scripts/staging.sh build first}
+  init: true
+  restart: unless-stopped
+  read_only: true
+  tmpfs: ["/tmp:size=64m"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 200
+  stop_grace_period: 20s
+  logging: *logging
+  depends_on:
+    mongo: { condition: service_healthy }
+    redis: { condition: service_healthy }
+  volumes: ["evidence:/data/evidence"]
+  environment:
+    APP_ENVIRONMENT: staging
+    HOST: 0.0.0.0
+    PORT: "4100"
+    APP_BASE_URL: ${STAGING_BASE_URL:?}
+    TRUST_PROXY_HOPS: ${STAGING_PROXY_HOPS:-1}
+    MONGODB_URI: mongodb://hellopay_app:${STAGING_APP_DB_PASSWORD:?}@mongo:27017/${STAGING_DATABASE:?}?replicaSet=rs0&authSource=admin
+    REDIS_URL: redis://redis:6379
+    SESSION_SECRET: ${STAGING_SESSION_SECRET:?}
+    ENCRYPTION_KEY: ${STAGING_ENCRYPTION_KEY:?}
+    EVIDENCE_DIR: /data/evidence/${STAGING_DATABASE:?}
+    PAYMENT_LIVE_ENABLED: "false"
+    EMAIL_PROVIDER: mock
+
+services:
+  web:
+    <<: *app
+    mem_limit: 512m
+    # Only this computer can reach the port. A tunnel or proxy on the same machine adds HTTPS.
+    ports: ["127.0.0.1:${STAGING_PORT:-4110}:4100"]
+    networks: [data, edge]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4100/readyz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+      start_interval: 1s
+
+  # Opens images from strangers, so it gets no internet access.
+  worker:
+    <<: *app
+    command: ["node", "src/worker.js"]
+    mem_limit: 768m
+    cpus: 1.5
+    networks: [data]
+
+  notifier:
+    <<: *app
+    command: ["node", "src/notifier.js"]
+    mem_limit: 384m
+    networks: [data, edge]
+
+  mongo:
+    image: mongo:7.0
+    restart: unless-stopped
+    entrypoint: ["bash", "/ops/mongo-start.sh"]
+    command: ["mongod", "--quiet", "--replSet", "rs0", "--bind_ip_all", "--keyFile", "/run/hellopay/mongo-key", "--wiredTigerCacheSizeGB", "0.25"]
+    mem_limit: 1g
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 30s
+    logging: *logging
+    ulimits:
+      nofile: { soft: 65536, hard: 65536 }
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: ${STAGING_ROOT_DB_PASSWORD:?}
+      MONGO_KEY: ${STAGING_MONGO_KEY:?}
+      APP_DB_PASSWORD: ${STAGING_APP_DB_PASSWORD:?}
+      BACKUP_DB_PASSWORD: ${STAGING_BACKUP_DB_PASSWORD:?}
+      DATABASE: ${STAGING_DATABASE:?}
+    tmpfs: ["/run/hellopay"]
+    volumes:
+      - mongo:/data/db
+      - ./ops/staging/mongo-start.sh:/ops/mongo-start.sh:ro
+      - ./ops/staging/mongo-health.js:/ops/mongo-health.js:ro
+      - ./ops/staging/mongo-users.js:/docker-entrypoint-initdb.d/users.js:ro
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--nodb", "/ops/mongo-health.js"]
+      interval: 5s
+      timeout: 10s
+      retries: 24
+      start_period: 60s
+      start_interval: 2s
+
+  # Holds only request counters, so nothing is lost when it restarts.
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
+    mem_limit: 128m
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  backup:
+    image: mongo:7.0
+    init: true
+    restart: unless-stopped
+    entrypoint: ["bash", "/ops/backup.sh"]
+    command: ["schedule"]
+    user: "1000:1000" # owns the proof images
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    logging: *logging
+    depends_on:
+      mongo: { condition: service_healthy }
+    environment:
+      HOME: /tmp
+      TZ: Asia/Manila
+      DATABASE: ${STAGING_DATABASE:?}
+      BACKUP_URI: mongodb://hellopay_backup:${STAGING_BACKUP_DB_PASSWORD:?}@mongo:27017/${STAGING_DATABASE:?}?replicaSet=rs0&authSource=admin
+      BACKUP_PASSPHRASE: ${STAGING_BACKUP_PASSPHRASE:?}
+      BACKUP_HOUR: ${STAGING_BACKUP_HOUR:-2}
+      BACKUP_KEEP_DAYS: ${STAGING_BACKUP_KEEP_DAYS:-30}
+    volumes:
+      - ./ops/staging/backup.sh:/ops/backup.sh:ro
+      - evidence:/data/evidence:ro
+      - ${STAGING_BACKUP_DIR:?}:/backups
+    networks: [data]
+
+networks:
+  data:
+    internal: true
+  edge:
+
+volumes:
+  mongo:
+  evidence:

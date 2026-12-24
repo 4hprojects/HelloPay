@@ -35,6 +35,7 @@ npx playwright install chromium-headless-shell
 npm run test:e2e         # browser, accessibility and layout
 npm run screenshots      # browser suite, and refreshes docs/screenshots/
 npm run test:load        # speed with many customers, on its own temporary database
+npm run staging:smoke    # the whole staging stack in containers, removed afterwards
 npm run db:check         # financial records and proof images agree (only reads)
 npm run db:rehearse      # encrypted backup, restore and comparison
 ```
