@@ -80,7 +80,8 @@ const test = base.extend({
       await use({ context, paths: { email: `/admin/emails/${failed._id}`, 'email-preview': `/admin/emails/${sent._id}/preview`, project: `/admin/projects/${reviewed.project._id}`, payment: `/admin/payments/${reviewed.payment.publicId}`, verified: `/admin/payments/${settled.payment.publicId}`, remove: `/admin/limits/maribank/transactions/${credits[0]._id}/remove` } });
       await context.close();
     },
-    { scope: 'worker' },
+    // Setup reads two receipts and signs in, so it gets its own limit; each page check keeps 30 seconds.
+    { scope: 'worker', timeout: 120_000 },
   ],
 });
 
