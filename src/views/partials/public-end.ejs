@@ -1,0 +1,10 @@
+</main>
+<footer class="site-footer on-dark">
+  <div class="wrap row between">
+    <span>HelloPay, the payment service for Hello projects</span>
+    <% if (locals.supportEmail) { %><a href="mailto:<%= supportEmail %>">Get help</a><% } %>
+  </div>
+</footer>
+<% for (const script of locals.scripts || []) { %><script src="/assets/js/<%= script %>" defer></script><% } %>
+</body>
+</html>

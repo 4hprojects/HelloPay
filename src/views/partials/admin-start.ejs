@@ -1,0 +1,24 @@
+<%- include('head', { title }) %>
+<div class="admin">
+  <div class="sidebar on-dark">
+    <span class="wordmark">HelloPay</span>
+    <nav aria-label="Admin">
+      <ul>
+        <% const links = [
+          ['/admin', 'Overview', 'layout-dashboard', true],
+          ['/admin/payments', 'Payments', 'receipt-text', can('payments.read') || can('payments.read_masked')],
+          ['/admin/methods', 'Bank accounts', 'landmark', can('methods.manage')],
+          ['/admin/projects', 'Projects', 'folder', can('projects.manage')],
+          ['/admin/audit', 'Audit log', 'shield', can('audit.read')],
+        ]; %>
+        <% for (const [href, label, glyph, visible] of links.filter((link) => link[3])) { %>
+          <li><a href="<%= href %>" <% if (locals.section === href) { %>aria-current="page"<% } %>><%- icon(glyph) %><%= label %></a></li>
+        <% } %>
+      </ul>
+    </nav>
+    <form method="post" action="/admin/logout">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button class="link-button" type="submit">Sign out <%= user.name %></button>
+    </form>
+  </div>
+  <main class="admin-main stack-lg" id="main" tabindex="-1">

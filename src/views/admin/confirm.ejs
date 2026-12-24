@@ -1,0 +1,11 @@
+<%- include('../partials/admin-start', { title }) %>
+<form class="stack narrow" method="post" action="/admin/confirm">
+  <h1>Confirm it is you</h1>
+  <p>This page is sensitive. Enter your password and a new code to continue.</p>
+  <%- include('../partials/form-error', { error }) %>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
+  <div class="field"><label for="code">Code</label><input id="code" name="code" autocomplete="one-time-code" required></div>
+  <button class="hp-button hp-button-primary" type="submit">Continue</button>
+</form>
+<%- include('../partials/admin-end') %>

@@ -1,0 +1,13 @@
+<%- include('../partials/admin-start', { title, section: '/admin/audit' }) %>
+<div class="stack"><h1>Audit log</h1><p class="muted">Latest 100 entries. Entries cannot be edited or deleted here.</p></div>
+<div class="table-scroll" role="region" aria-label="Audit entries" tabindex="0">
+  <table>
+    <thead><tr><th scope="col">Time</th><th scope="col">Action</th><th scope="col">Result</th><th scope="col">Actor</th><th scope="col">Item</th><th scope="col">Reason</th></tr></thead>
+    <tbody>
+      <% for (const entry of entries) { %>
+        <tr><td><%= formatDate(entry.createdAt) %></td><td class="mono"><%= entry.action %></td><td><%= entry.outcome %></td><td><%= entry.actorType %> <span class="mono"><%= (entry.actorId || '').slice(-6) %></span></td><td><%= entry.entityType %> <span class="mono"><%= (entry.entityId || '').slice(-16) %></span></td><td><%= entry.reason || '' %></td></tr>
+      <% } %>
+    </tbody>
+  </table>
+</div>
+<%- include('../partials/admin-end') %>

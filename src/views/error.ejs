@@ -1,0 +1,7 @@
+<%- include('partials/public-start', { title }) %>
+<div class="wrap narrow stack">
+  <h1><%= { 403: 'Access denied', 404: 'Not found', 409: 'That could not be done', 429: 'Too many requests', 503: 'Temporarily unavailable' }[failure.status] || (failure.status >= 500 ? 'Something went wrong' : 'Check your request') %></h1>
+  <p><%= failure.message %></p>
+  <p class="muted small">Support code: <span class="mono"><%= correlationId %></span></p>
+</div>
+<%- include('partials/public-end') %>

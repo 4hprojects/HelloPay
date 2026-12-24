@@ -1,0 +1,55 @@
+{
+  "name": "hellopay",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Internal payment orchestration for the Hello ecosystem (sandbox only)",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev": "node --env-file=.env --watch src/server.js",
+    "start": "node src/server.js",
+    "services:up": "docker compose -f compose.dev.yml up -d --wait",
+    "services:down": "docker compose -f compose.dev.yml down",
+    "env:init": "node scripts/init-env.js",
+    "admin:create": "node --env-file=.env scripts/create-admin.js",
+    "seed:demo": "node --env-file=.env scripts/seed-demo.js",
+    "db:indexes": "node --env-file=.env scripts/sync-indexes.js",
+    "db:backup": "bash scripts/backup.sh",
+    "db:restore": "bash scripts/restore.sh",
+    "db:rehearse": "bash scripts/rehearse-restore.sh",
+    "lint": "eslint .",
+    "test": "node --test \"tests/unit/**/*.test.js\" \"tests/integration/**/*.test.js\"",
+    "test:unit": "node --test \"tests/unit/**/*.test.js\"",
+    "test:integration": "node --test \"tests/integration/**/*.test.js\"",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "argon2": "^0.45.3",
+    "connect-mongo": "^6.0.0",
+    "ejs": "^7.0.2",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "express-session": "^1.19.0",
+    "helmet": "^9.0.0",
+    "ioredis": "^6.2.0",
+    "mongoose": "^9.13.6",
+    "multer": "^2.5.0",
+    "qrcode": "^1.5.4",
+    "rate-limit-redis": "^6.0.2",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^10.0.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/ibm-plex-sans": "^5.3.1",
+    "@fontsource/manrope": "^5.3.2",
+    "@playwright/test": "^1.66.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "lucide-static": "^1.96.0",
+    "supertest": "^7.3.2"
+  }
+}

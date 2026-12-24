@@ -1,0 +1,8 @@
+<%- include('../partials/public-start', { title, context: 'Admin' }) %>
+<div class="wrap narrow stack">
+  <h1>Save your recovery codes</h1>
+  <p>Each code signs you in once if you lose your authenticator. They are not shown again.</p>
+  <ul class="codes panel mono"><% for (const code of codes) { %><li><%= code %></li><% } %></ul>
+  <a class="hp-button hp-button-primary" href="/admin">I have saved them</a>
+</div>
+<%- include('../partials/public-end') %>

@@ -1,0 +1,15 @@
+<%- include('../partials/public-start', { title, context: 'Admin' }) %>
+<div class="wrap narrow">
+  <form class="stack" method="post" action="/admin/code">
+    <h1>Enter your code</h1>
+    <%- include('../partials/form-error', { error }) %>
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="field">
+      <label for="code">Code</label>
+      <input id="code" name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" aria-describedby="code-help" required>
+      <p class="muted small" id="code-help">Use the 6-digit code from your authenticator app, or a recovery code.</p>
+    </div>
+    <button class="hp-button hp-button-primary" type="submit">Sign in</button>
+  </form>
+</div>
+<%- include('../partials/public-end') %>

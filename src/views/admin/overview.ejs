@@ -1,0 +1,15 @@
+<%- include('../partials/admin-start', { title, section: '/admin' }) %>
+<h1>Overview</h1>
+<div class="notice"><%- icon('info') %><div>
+  <h2>Sandbox only</h2>
+  <p>Live payments are off and cannot be turned on in this version. Verification, bank limits and email arrive in later phases.</p>
+</div></div>
+<section class="stack">
+  <h2>Your access</h2>
+  <dl class="facts">
+    <div><dt>Signed in as</dt><dd><%= user.email %></dd></div>
+    <div><dt>Roles</dt><dd><%= user.roles.map((grant) => ({ super_admin: 'Super Admin', payment_admin: 'Payment Admin', finance_admin: 'Finance Admin', project_admin: 'Project Admin', support: 'Support' })[grant.role]).join(', ') || 'None' %></dd></div>
+    <div><dt>Recovery codes left</dt><dd><%= user.mfa.recoveryHashes.length %></dd></div>
+  </dl>
+</section>
+<%- include('../partials/admin-end') %>
