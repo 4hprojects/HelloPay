@@ -5,6 +5,11 @@ const manualBank = (name) => ({
   name,
   kind: 'manual_qr',
   eligibility: () => ({ available: true }),
+  instructions: [
+    'Scan the QR code with your bank or e-wallet app. On this phone, save the QR code and open it from the app.',
+    'Enter the exact amount, then check that the payee name matches.',
+    'Pay once, and take a screenshot of the receipt.',
+  ],
 });
 
 /**
@@ -38,6 +43,7 @@ export async function listMethods({ projectId, currency, amountMinor }) {
       return {
         ...method,
         kind: adapter.kind,
+        instructions: adapter.instructions ?? [],
         available: method.enabled && withinLimits && adapter.eligibility({ method }).available,
       };
     });

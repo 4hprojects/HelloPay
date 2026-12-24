@@ -5,12 +5,36 @@ services:
     image: mongo:7.0
     restart: unless-stopped
     command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--port", "27019"]
+    # MongoDB aborts when it runs out of file handles; the Docker default of 1024 is too low.
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     ports:
       - "127.0.0.1:27019:27019"
     volumes:
       - hellopay_dev_mongo:/data/db
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--port", "27019", "--eval", "try { if (db.hello().isWritablePrimary) quit(0); rs.initiate({_id:'rs0',members:[{_id:0,host:'127.0.0.1:27019'}]}); quit(1); } catch (error) { quit(1); }"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  # Throwaway databases for automated tests, kept in memory: fast and separate from development data.
+  mongo-test:
+    image: mongo:7.0
+    restart: unless-stopped
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--port", "27020", "--wiredTigerCacheSizeGB", "0.5"]
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    ports:
+      - "127.0.0.1:27020:27020"
+    tmpfs:
+      - /data/db:size=2g
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--port", "27020", "--eval", "try { if (db.hello().isWritablePrimary) quit(0); rs.initiate({_id:'rs0',members:[{_id:0,host:'127.0.0.1:27020'}]}); quit(1); } catch (error) { quit(1); }"]
       interval: 3s
       timeout: 5s
       retries: 30

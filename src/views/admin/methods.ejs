@@ -1,0 +1,11 @@
+<%- include('../partials/admin-start', { title, section: '/admin/methods' }) %>
+<div class="stack"><h1>Bank accounts</h1>
+<div class="notice"><%- icon('info') %><p>Checkout shows a sample QR code only. Real QR codes can be added after bank limits are built and tested (HP-04).</p></div></div>
+<div class="table-scroll" role="region" aria-label="Payment methods" tabindex="0"><table>
+  <thead><tr><th scope="col">Method</th><th scope="col">Payee</th><th scope="col">Account</th><th scope="col">Projects</th><th scope="col" class="num">Highest payment</th><th scope="col">Checkout</th></tr></thead>
+  <tbody><% for (const { provider, adapter, eligible, method } of rows) { const on = eligible && method && method.enabled; %>
+    <tr><td><a href="/admin/methods/<%= provider %>"><%= adapter.name %></a></td><td><%= method ? method.payeeName : 'Not set up' %></td><td class="mono"><%= method && method.maskedAccount ? `ends ${method.maskedAccount}` : '' %></td><td><%= method ? method.projectIds.length : 0 %></td><td class="num"><%= method ? formatMoney(method.maxMinor, method.currency) : '' %></td>
+    <td><span class="status <%= on ? 'tone-success' : 'tone-unavailable' %>"><%- icon(on ? 'check' : 'ban') %><%= on ? 'On' : eligible ? 'Off' : 'Off: provider not confirmed' %></span></td></tr>
+  <% } %></tbody>
+</table></div>
+<%- include('../partials/admin-end') %>

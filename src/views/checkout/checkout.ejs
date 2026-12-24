@@ -1,0 +1,117 @@
+<%
+const amount = formatMoney(payment.amountMinor, payment.currency);
+const display = STATE_DISPLAY[payment.state];
+const anyAvailable = methods.some((method) => method.available);
+const closed = ['expired', 'cancelled'].includes(payment.state);
+const messages = {
+  proof_submitted: ['We have your proof', 'It has been sent for checking. Your payment is not verified yet. A person will compare it with the money received.'],
+  processing: ['We are checking your payment', 'Your payment is not verified yet. A person is comparing your proof with the money received.'],
+  pending_manual_verification: ['We are checking your payment', 'Your payment is not verified yet. A person is comparing your proof with the money received.'],
+  review_required: ['We are checking your payment', 'Your payment is not verified yet. It needs a closer look, which can take longer.'],
+  correction_required: ['We need a clearer proof', payment.customerMessage || 'We could not match your proof to a payment. Check the reference and upload the receipt again.'],
+  verified: ['Payment verified', `We received your payment. ${project.name} can now process your order.`],
+  rejected: ['We could not accept this proof', payment.customerMessage || 'It did not match a payment we received. Do not pay again. Contact support first.'],
+  expired: ['This payment session has ended', payment.qrShownAt ? 'If you already paid, send your proof below. If you have not paid, start again from the site.' : 'Nothing was paid. Start again from the site you are buying from.'],
+  cancelled: ['This payment was cancelled', payment.qrShownAt ? 'If you already paid, send your proof below. Do not pay now.' : 'Do not pay now. Start again from the site if you still want to buy.'],
+  refund_pending: ['Your refund is in progress', 'We will update this page when the refund is sent.'],
+  partially_refunded: ['Part of your payment was refunded', 'Contact support if you have questions about the amount.'],
+  refunded: ['Your payment was refunded', 'It can take time for the money to appear in your account.'],
+  reversed: ['Your payment was reversed', 'The money was returned by the payment provider. Contact support for help.'],
+  disputed: ['Your payment is under dispute', 'We are waiting for the payment provider. Contact support for help.'],
+};
+%>
+<%- include('../partials/public-start', { title, context: `Paying ${project.name}` }) %>
+<div class="wrap checkout" data-state="<%= payment.state %>" <% if (waiting) { %>data-poll="<%= base %>/status" data-version="<%= payment.version %>"<% } %>>
+  <aside class="checkout-side stack" aria-labelledby="summary-title">
+    <div>
+      <h1 id="summary-title"><%= title %></h1>
+      <p class="muted"><%= payment.description %></p>
+    </div>
+    <div>
+      <p class="label"><%= payment.state === 'awaiting_payment' ? 'Amount due' : 'Amount' %></p>
+      <p class="due hp-amount"><%= amount %></p>
+    </div>
+    <div class="gold-rule" aria-hidden="true"></div>
+    <dl class="facts">
+      <div><dt>Status</dt><dd><span class="status tone-<%= display.tone %>" id="payment-status"><%- icon(display.icon) %><%= display.label %></span></dd></div>
+      <div><dt>Order</dt><dd class="mono"><%= payment.orderId %></dd></div>
+      <div><dt>Payment ID</dt><dd class="mono"><%= payment.publicId %></dd></div>
+      <% if (payment.state === 'awaiting_payment' && payment.qrShownAt) { %><div><dt>Pay by</dt><dd><%= formatDate(payment.expiresAt) %></dd></div><% } %>
+    </dl>
+    <p class="small"><a href="<%= payment.returnUrl %>" rel="noreferrer">Return to <%= project.name %></a></p>
+  </aside>
+
+  <div class="checkout-main stack-lg">
+    <p class="visually-hidden" role="status" id="live"></p>
+    <% if (messages[payment.state]) { %>
+      <section class="status-head">
+        <h2><%= messages[payment.state][0] %></h2>
+        <p><%= messages[payment.state][1] %></p>
+        <% if (waiting) { %><p class="muted small">You can close this page. Open the same link later to see the result.</p><% } %>
+        <% if (error && !canSubmitProof) { %><%- include('../partials/form-error', { error: error.message }) %><% } %>
+      </section>
+    <% } %>
+
+    <% if (choosing && !anyAvailable) { %>
+      <section class="status-head">
+        <p class="status tone-unavailable"><%- icon('ban') %>Temporarily unavailable</p>
+        <h2>No payment method is available right now</h2>
+        <p>Nothing has been charged. Try again later<%= project.supportEmail ? ', or contact support' : '' %>.</p>
+        <div><a class="hp-button hp-button-secondary" href="<%= base %>">Try again</a></div>
+      </section>
+    <% } else if (choosing) { %>
+      <form class="stack" method="post" action="<%= base %>/method" data-once>
+        <% if (error) { %><%- include('../partials/form-error', { error: error.message }) %><% } %>
+        <fieldset class="methods">
+          <legend><h2>Choose how to pay</h2></legend>
+          <% for (const method of methods) { %>
+            <label class="method <%= method.available ? '' : 'is-off' %>">
+              <input type="radio" name="method" value="<%= method._id %>" required <%= method.available ? '' : 'disabled' %> <%= selected && method._id.equals(selected._id) ? 'checked' : '' %>>
+              <span><span class="label"><%= method.displayName %></span><span class="small <%= method.available ? 'muted' : 'tone-unavailable' %>"><%= !method.available ? 'Not available for this payment' : method.kind === 'manual_qr' ? 'Pay by QR from any participating bank or e-wallet' : 'Continue on the provider site' %></span></span>
+            </label>
+          <% } %>
+        </fieldset>
+        <button class="hp-button hp-button-primary hp-button-block" type="submit">Continue</button>
+      </form>
+    <% } else if (payment.state === 'awaiting_payment') { %>
+      <section class="stack">
+        <div class="row between"><h2>Pay with <%= selected.displayName %></h2><a href="<%= base %>?change=1">Change method</a></div>
+        <div class="qr-panel">
+          <p class="sample-label">Sample only. This code cannot receive money.</p>
+          <img src="<%= base %>/qr.png" width="264" height="264" alt="Sample QR code for testing">
+          <a class="hp-button hp-button-secondary" href="<%= base %>/qr.png?download=1" download><%- icon('download') %>Save QR code</a>
+        </div>
+        <ol class="steps"><% for (const step of selected.instructions) { %><li><%= step %></li><% } %></ol>
+        <div>
+          <div class="copy-row"><div><p class="muted small">Payee</p><p class="label"><%= selected.payeeName %></p></div></div>
+          <% if (selected.maskedAccount) { %><div class="copy-row"><div><p class="muted small">Account ending in</p><p class="mono"><%= selected.maskedAccount.replace(/\D/g, '') %></p></div></div><% } %>
+          <div class="copy-row"><div><p class="muted small">Exact amount</p><p class="label hp-amount"><%= amount %></p></div><button class="hp-button hp-button-secondary" type="button" data-copy="<%= amount.replace(/[^\d.]/g, '') %>"><%- icon('copy') %><span>Copy amount</span></button></div>
+          <div class="copy-row"><div><p class="muted small">Payment ID, for the message field if your app has one</p><p class="mono"><%= payment.publicId %></p></div><button class="hp-button hp-button-secondary" type="button" data-copy="<%= payment.publicId %>"><%- icon('copy') %><span>Copy ID</span></button></div>
+        </div>
+      </section>
+    <% } %>
+
+    <% if (canSubmitProof && !choosing) { %>
+      <hr class="rule">
+      <form class="stack" method="post" action="<%= base %>/proofs" enctype="multipart/form-data" id="proof-form" data-max-bytes="<%= maxProofBytes %>" novalidate>
+        <div><h2><%= payment.state === 'awaiting_payment' ? 'Then send your proof' : 'Send your proof' %></h2>
+        <p class="muted">We check it against the money received. Never send a password, PIN or one-time code.</p></div>
+        <div id="proof-error" tabindex="-1"><%- include('../partials/form-error', { error: error ? error.message : null }) %></div>
+        <div class="field">
+          <label for="reference">Transaction reference</label>
+          <input id="reference" name="reference" maxlength="64" autocomplete="off" spellcheck="false" value="<%= reference %>" aria-describedby="reference-help" <%- error && error.code === 'REFERENCE_INVALID' ? 'aria-invalid="true"' : '' %> required>
+          <p class="muted small" id="reference-help">The reference number on your bank or e-wallet receipt.</p>
+        </div>
+        <div class="field">
+          <label for="proof">Receipt screenshot</label>
+          <input id="proof" name="proof" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="proof-help" <%- error && /^IMAGE/.test(error.code) ? 'aria-invalid="true"' : '' %> required>
+          <p class="muted small" id="proof-help">JPEG, PNG or WebP, up to <%= maxMegabytes %> MB. Show the amount, payee, date and reference.</p>
+        </div>
+        <div class="preview" id="preview" hidden><img alt="Preview of your screenshot"><div><p id="preview-name"></p><button class="link-button" type="button" id="preview-remove">Remove</button></div></div>
+        <div id="progress" hidden><label class="small" for="progress-bar">Uploading</label><progress id="progress-bar" max="100" value="0"></progress></div>
+        <button class="hp-button hp-button-primary hp-button-block" type="submit"><%- icon('upload') %><span>Send proof</span></button>
+      </form>
+    <% } %>
+  </div>
+</div>
+<%- include('../partials/public-end', { scripts: ['copy.js', 'checkout.js'] }) %>

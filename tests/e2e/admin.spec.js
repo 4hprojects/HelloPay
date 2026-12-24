@@ -1,0 +1,57 @@
+import { expect, expectAccessible, expectNoOverflow, test as base } from './harness.js';
+import { makeCheckout, makeUser, PASSWORD } from '../helpers/fixtures.js';
+import { totpCode } from '../../src/modules/auth/totp.js';
+
+async function signIn(page, role, onSetup = () => {}) {
+  const user = await makeUser(role);
+  await page.goto('/admin/login');
+  await page.getByLabel('Email').fill(user.email);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  const secret = (await page.locator('#mfa-secret').textContent()).replaceAll(' ', '');
+  await onSetup();
+  await page.getByLabel('6-digit code').fill(totpCode(secret));
+  await page.getByRole('button', { name: 'Turn on and sign in' }).click();
+  await expect(page.locator('.codes li')).toHaveCount(10);
+  await page.getByRole('link', { name: 'I have saved them' }).click();
+}
+
+// One real sign-in per worker; each page check then runs as its own test.
+const test = base.extend({
+  admin: [
+    async ({ browser, server }, use) => {
+      const { project } = await makeCheckout(server.app);
+      const context = await browser.newContext({ baseURL: server.url });
+      await signIn(await context.newPage(), 'super_admin');
+      await use({ context, projectPath: `/admin/projects/${project._id}` });
+      await context.close();
+    },
+    { scope: 'worker' },
+  ],
+});
+
+const PATHS = ['/admin', '/admin/payments', '/admin/methods', '/admin/methods/cimb', '/admin/projects', '/admin/projects/new', 'project', '/admin/audit', '/admin/confirm'];
+for (const width of [320, 768, 1440]) {
+  for (const path of PATHS) {
+    test(`admin page ${path} at ${width}px`, async ({ admin }) => {
+      const page = await admin.context.newPage();
+      await page.setViewportSize({ width, height: 900 });
+      const response = await page.goto(path === 'project' ? admin.projectPath : path);
+      expect(response.status()).toBe(200);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expectNoOverflow(page);
+      await expectAccessible(page);
+      if (process.env.CAPTURE && width === 1440 && ['/admin/payments', '/admin/methods', 'project'].includes(path)) {
+        await page.screenshot({ path: `docs/screenshots/admin-${path.split('/').at(-1)}.png`, fullPage: true });
+      }
+      await page.close();
+    });
+  }
+}
+
+test('sign-in and setup pages are accessible, and the menu shows only what the role allows', async ({ page }) => {
+  await page.goto('/admin/login');
+  await expectAccessible(page);
+  await signIn(page, 'payment_admin', () => expectAccessible(page));
+  await expect(page.getByRole('navigation', { name: 'Admin' }).getByRole('link')).toHaveText(['Overview', 'Payments']);
+});

@@ -41,3 +41,20 @@ Use synthetic/redacted fixtures and mock providers. Sandbox only by default. Uni
 | T35 | load targets | measure p95, first webhook attempt, worker saturation |
 
 Release: all critical tests pass, no unresolved critical security/financial integrity issues, verified provider/legal eligibility, actual infrastructure capacity and recovery tested, owner signs off. Proposed RPO/RTO and SLA confirmed by evidence. No assertion of passing until executed.
+
+## Results
+
+Run on 2026-12-24, Node 22.23.1, local sandbox, synthetic data: `npm test` 82 passed, `npm run test:e2e` 43 passed (16 more are screenshot captures, skipped by default). Cases not listed have not been run.
+
+| ID | Result | Evidence |
+|---|---|---|
+| T01, T02, T03, T04 | Pass | tests/integration/api.test.js |
+| T05 | Pass for submission. Manual review itself is HP-07 | tests/integration/checkout.test.js |
+| T15 | Partial: late proof goes to review. Reconcile and alert are HP-07 | tests/integration/checkout.test.js |
+| T16 | Pass with methods turned off by hand. Automatic cap is HP-04 | tests/integration/checkout.test.js |
+| T27 | Pass | tests/integration/checkout.test.js |
+| T28 | Partial: open redirect blocked. SSRF applies from HP-08 | tests/unit/payment-rules.test.js |
+| T29 | Partial: page access denied and audited. Refunds are HP-07 | tests/integration/auth.test.js |
+| T30 | Partial: database restore matched. Job recovery is HP-08 | scripts/rehearse-restore.sh |
+| T33 | Pass | tests/integration/checkout.test.js |
+| T34 | Pass by automated checks. No screen reader or real phone tested | tests/e2e/checkout.spec.js |

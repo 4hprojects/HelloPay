@@ -3,7 +3,34 @@
 Approved planning baseline v1.0, 12 December 2026. Internal payment orchestration for 4HProjects and its Hello ecosystem. Proposed checkout URL: https://hellopay.hellodeploy.online (not verified deployed).
 
 ## Start here
-Read AGENTS.md. Run an audit before writing application code. This package contains specifications, no runnable application, credentials, actual bank QR codes or production configuration.
+Read AGENTS.md, then docs/IMPLEMENTATION_PLAN.md for phase status. HP-00 to HP-03 are built: a local sandbox with admin sign-in, a payment API and customer checkout. It cannot take real money, verify a payment, send email or notify a project yet.
+
+## Run it locally
+Needs Docker and Node 22.13 or later (`nvm use`).
+
+```bash
+npm install
+npm run env:init         # writes .env with random secrets, never overwrites
+npm run services:up      # MongoDB on 27019, test MongoDB on 27020, Redis on 6380
+npm run seed:demo        # fictional project and sample payment methods
+npm run dev              # http://localhost:4100
+npm run demo:checkout    # in a second terminal: prints a checkout link
+npm run admin:create -- you@example.com "Your Name" super_admin
+```
+
+Sign in at http://localhost:4100/admin/login. The first sign-in sets up an authenticator app.
+
+## Check it
+```bash
+npm run lint
+npm test                 # unit and integration
+npx playwright install chromium-headless-shell
+npm run test:e2e         # browser, accessibility and layout
+npm run screenshots      # browser suite, and refreshes docs/screenshots/
+npm run db:rehearse      # encrypted backup, restore and comparison
+```
+
+Database backups do not include proof images in `var/evidence`. Keep a safe copy of `ENCRYPTION_KEY` and `BACKUP_PASSPHRASE`: without them, data and backups cannot be read.
 
 ## Scope
 Manual QR Ph (MariBank/CIMB), eligible international PayPal payments, proof ingestion, OCR normalization, risk assessment, actual-funds human verification, bank reconciliation, bank capacity controls, signed project notifications and quota-aware Resend emails. HelloRun is the first pilot. Later: other Hello projects, approved PayMongo/Maya adapters. No custody, independent merchant settlement or unauthorized commercial collections.
@@ -15,6 +42,7 @@ Manual QR Ph (MariBank/CIMB), eligible international PayPal payments, proof inge
 - OCR_NORMALIZATION.md, INTELLIGENT_VALIDATION.md, PAYMENT_VERIFICATION.md, RECONCILIATION.md: financial integrity.
 - WEBHOOKS.md and EMAIL_QUOTA_MANAGER.md: independent notification channels.
 - ADMIN_DASHBOARD.md, SECURITY.md, TESTING_PLAN.md, DEPLOYMENT.md, INTEGRATION_GUIDE.md: operations.
+- DESIGN_SYSTEM.md and screenshots/: visual design. openapi.json: API contract as built.
 - IMPLEMENTATION_PLAN.md, AUDIT_REPORT.md, CHANGELOG.md: execution and evidence.
 
 All documents except root instructions and changelog are under docs/. The approved master plan is at https://docs.google.com/document/d/13Zu_y36v0Q-QD-pT-bAxDFGx3SV0Ds3Yxy1e1djiDJs/edit. Implementation defaults introduced in this package are proposals to validate in the audit, not verified provider rules.

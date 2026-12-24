@@ -1,5 +1,14 @@
 # Changelog
 
+## HP-03 — 2026-12-24
+- Added the mobile-first checkout with the HelloPay design system, covering every payment state. It works without JavaScript.
+- Added private proof upload with content, size and pixel checks, repeat protection and late proof review. Proof never verifies a payment.
+- Added MariBank and CIMB with a marked sample QR, and PayPal as unavailable. Real QR codes cannot be added before HP-04.
+- Added admin pages for projects, bank accounts and a read-only payment list.
+- Darkened the pending, expired and unavailable colors and added a light focus color so every text pair reaches 4.5:1.
+- Upload limits count per checkout link, because mobile customers often share one network address.
+- Verified locally on Node 22: lint clean, 82 unit and integration tests and 43 browser tests passed, live walkthrough and restore rehearsal passed.
+
 ## HP-02 — 2026-12-24
 - Added projects, return address allowlists and hashed project keys that expire, carry permissions and can be revoked.
 - Added the payment API (create, read, status, cancel, methods) with idempotency, tenant isolation and docs/openapi.json.

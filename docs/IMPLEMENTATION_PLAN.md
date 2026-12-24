@@ -21,3 +21,22 @@ Status (24 December 2026): HP-00 complete. Owner approved HP-01 to HP-03, local 
 | HP-14 | automated provider adapters | 13 + merchant eligibility | sandbox and provider-specific tests |
 
 Per phase: record status, branch/commit, evidence paths, implementation decisions, tests run/results, migrations, rollback, known issues and next dependencies. Audit first; do not silently expand scope. Resolve routine choices autonomously after plan approval; escalate money/security/legal ambiguity. Do not execute live money movements. Proposed defaults to validate: 30-min reservation, 10MB upload, 90-day hot evidence, daily reconciliation, buffer, SLA, exact PayPal currency/fee policy, OCR thresholds and infrastructure capacity. No confirmed bank commercial permission or provider reset behavior yet.
+
+## Phase record
+
+| Phase | Status | Evidence |
+|---|---|---|
+| HP-00 | Complete, 2026-12-24 | AUDIT_REPORT.md |
+| HP-01 | Built and tested locally. CI workflow written, not run on GitHub | tests/integration/auth.test.js, scripts/rehearse-restore.sh |
+| HP-02 | Built and tested locally | tests/integration/api.test.js, openapi.json |
+| HP-03 | Built and tested locally, awaiting owner visual review. PayPal sandbox not connected: no credentials | tests/integration/checkout.test.js, tests/e2e, screenshots/ |
+| HP-04 onward | Not started, needs owner go-ahead | |
+
+Decisions made while building:
+- The `created` state is not stored. A payment starts as `awaiting_payment`, matching the API example.
+- One order can hold one open payment. Expiry frees the order only if no QR was shown; otherwise the project must cancel first, because the customer may already have paid.
+- Moving a payment to `verified` is refused in code until HP-07 can allocate an actual bank credit.
+- Sessions expire when next read. HP-08 needs a scheduled job so that expiry events are sent on time.
+- Checkout links do not expire for viewing status, so late payers can still send proof.
+
+Rollback: these phases have no deployed data. Return to an earlier commit and use a new database. There are no migrations.

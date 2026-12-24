@@ -1,0 +1,20 @@
+<%- include('../partials/admin-start', { title, section: '/admin/methods' }) %>
+<form class="stack narrow" method="post" action="/admin/methods/<%= provider %>">
+  <div><a href="/admin/methods">Bank accounts</a><h1><%= title %></h1></div>
+  <%- include('../partials/form-error', { error }) %>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <input type="hidden" name="version" value="<%= version %>">
+  <div class="field"><label for="displayName">Name customers see</label><input id="displayName" name="displayName" maxlength="60" value="<%= values.displayName || '' %>" required></div>
+  <div class="field"><label for="payeeName">Payee name</label><input id="payeeName" name="payeeName" maxlength="120" value="<%= values.payeeName || '' %>" aria-describedby="payee-help" required><p class="muted small" id="payee-help">Exactly as the customer's bank app shows it.</p></div>
+  <div class="field"><label for="lastDigits">Last digits of the account (optional)</label><input id="lastDigits" name="lastDigits" inputmode="numeric" maxlength="4" value="<%= values.lastDigits || '' %>" aria-describedby="digits-help"><p class="muted small" id="digits-help">2 to 4 digits. Never enter the full number.</p></div>
+  <div class="field"><label for="min">Lowest payment (PHP)</label><input id="min" name="min" inputmode="decimal" value="<%= values.min || '' %>" required></div>
+  <div class="field"><label for="max">Highest payment (PHP)</label><input id="max" name="max" inputmode="decimal" value="<%= values.max || '' %>" required></div>
+  <fieldset class="methods"><legend class="label">Projects that may use it</legend>
+    <% if (projects.length === 0) { %><p class="muted">Create a project first.</p><% } %>
+    <% for (const project of projects) { %><label class="check"><input type="checkbox" name="projectIds" value="<%= project._id %>" <%= values.projectIds.includes(String(project._id)) ? 'checked' : '' %>><%= project.name %></label><% } %>
+  </fieldset>
+  <label class="check"><input type="checkbox" name="enabled" <%= values.enabled ? 'checked' : '' %>>Offer this method at checkout</label>
+  <div class="field"><label for="reason">Reason for the change</label><input id="reason" name="reason" maxlength="500" value="<%= values.reason || '' %>" required></div>
+  <div><button class="hp-button hp-button-primary" type="submit">Save</button></div>
+</form>
+<%- include('../partials/admin-end') %>

@@ -8,7 +8,7 @@ const id = `${process.pid}_${randomBytes(4).toString('hex')}`;
 Object.assign(process.env, {
   APP_ENVIRONMENT: 'test',
   APP_BASE_URL: 'http://localhost:4100',
-  MONGODB_URI: `mongodb://127.0.0.1:27019/hellopay_test_${id}?replicaSet=rs0&directConnection=true`,
+  MONGODB_URI: `mongodb://127.0.0.1:27020/hellopay_test_${id}?replicaSet=rs0&directConnection=true`,
   REDIS_URL: '',
   SESSION_SECRET: randomBytes(32).toString('hex'),
   ENCRYPTION_KEY: randomBytes(32).toString('base64'),

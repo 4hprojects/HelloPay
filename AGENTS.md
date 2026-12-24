@@ -1,6 +1,6 @@
 # HelloPay agent instructions
 
-Baseline: owner approved the v1.0 plan on 12 December 2026. Approval covers planning and preparation, not live collections or a specific implementation audit. This package works with Codex and Claude Code. Start with README.md and docs/IMPLEMENTATION_PLAN.md. All documents are specifications, not claims of existing code.
+Baseline: owner approved the v1.0 plan on 12 December 2026. Approval covers planning and preparation, not live collections or a specific implementation audit. This package works with Codex and Claude Code. Start with README.md and docs/IMPLEMENTATION_PLAN.md. Documents are specifications unless docs/IMPLEMENTATION_PLAN.md records the phase as built.
 
 ## Required workflow
 1. Inspect the actual repository, branches, package manifests, architecture, environment variable names (never values), existing Hello integrations and deployment topology. If no repository exists, report that and propose a scaffold. Do not create or mutate remote infrastructure during audit.

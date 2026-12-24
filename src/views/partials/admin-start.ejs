@@ -1,6 +1,6 @@
 <%- include('head', { title }) %>
 <div class="admin">
-  <div class="sidebar on-dark">
+  <header class="sidebar on-dark">
     <span class="wordmark">HelloPay</span>
     <nav aria-label="Admin">
       <ul>
@@ -20,5 +20,5 @@
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <button class="link-button" type="submit">Sign out <%= user.name %></button>
     </form>
-  </div>
+  </header>
   <main class="admin-main stack-lg" id="main" tabindex="-1">
