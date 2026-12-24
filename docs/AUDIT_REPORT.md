@@ -1,0 +1,80 @@
+# HP-00 audit report
+
+Status: complete, 24 December 2026. The owner approved the resulting action plan for HP-01 to HP-03, local and sandbox only, on the same date.
+
+Method: read-only inspection of this package and of sibling repositories under `MyProjects/`. No `.env` file was opened; only variable names in example files were read. No remote service, deployment or provider account was inspected.
+
+## Inventory
+
+| Item | Evidence | Result |
+|---|---|---|
+| Repository | This folder | No git repository or code existed. Baseline created on branch `main`. |
+| HelloRun | `helloRun` at `e4e9b35`, branch `feat/year-in-motion-v1-1` | Express 4, CommonJS, MongoDB and PostgreSQL. Has payment proof, OCR, R2 and notification code. |
+| HelloDeploy | `HelloDeploy` at `75cdd6c`, branch `main` | ES modules, MongoDB, Redis, BullMQ. Has reusable security modules. No MFA code found. |
+| Local runtime | `node -v`, `nproc`, `free` | Node 20 by default, Node 22.23.1 through nvm; 8 CPUs, 14 GiB memory. |
+| Local MongoDB | `helloRun/compose.dev.yml` | Single-node replica set pattern supports transactions. |
+
+## Findings register
+
+Evidence paths are relative to `MyProjects/`.
+
+| ID | Severity | Evidence | Finding | Impact | Proposed action | Phase | Status |
+|---|---|---|---|---|---|---|---|
+| AUD-001 | Low | Package layout | Specs were two folders deep with byte-identical copies at root | Copies could drift | Keep one copy at root and in `docs/` | HP-00 | Fixed |
+| AUD-002 | High | `helloRun/src/models/Event.js` (`paymentQrImageUrl`, `paymentAccountName`); `helloRun/src/views/pages/order-payment.ejs` | Event fees are paid to each organizer's own QR and reviewed by the organizer | Routing them through HelloPay would be third-party settlement, which is excluded | Pilot with HelloRun platform shop orders, where `event_id is null` | HP-11 | Owner to confirm |
+| AUD-003 | High | `HelloDeploy/apps/web/src/services/quota.service.js`; `HelloDeploy/apps/worker/src/deployment/container.js` | One container per project, default 256 MB and 0.25 CPU, 64 MB `/tmp`, at most 3 restarts | Separate web, OCR and notification processes do not fit as is | Choose raised quotas, separate projects or host-managed PM2 | Before HP-12 | Open |
+| AUD-004 | High | `new Resend(` in HelloRun, HelloTasks, HelloDeploy, HelloUniversity and hello_wellness_shop; `helloRun/src/services/email-budget.service.js` | Five apps contain Resend senders. HelloRun counts only its own sends, by UTC day, and critical mail bypasses its limit | HelloPay cannot assume the full 100 per day | Confirm account ownership, then use a dedicated account or a fixed share | Before HP-09 | Owner decision |
+| AUD-005 | Medium | `docs/CHECKOUT_WORKFLOW.md` step 2; `docs/IMPLEMENTATION_PLAN.md` | Capacity must be reserved before a QR is revealed, but QR checkout (HP-03) precedes capacity (HP-04) | A real QR could be shown without a cap check | Show only a marked sample QR until HP-04 passes | HP-03, HP-04 | Mitigation planned |
+| AUD-006 | Medium | `docs/IMPLEMENTATION_PLAN.md` | HP-03 needs a proof path but private storage arrives in HP-05 | No storage for the demo | Local private-disk adapter now, R2 adapter later | HP-03, HP-05 | Mitigation planned |
+| AUD-007 | Medium | Computed from `docs/DESIGN_SYSTEM.md` tokens | On ivory, expired is 4.36:1 and unavailable 4.43:1. On mist, pending is 4.41:1, expired 4.01:1 and unavailable 4.07:1. The focus color on the deep surface is 2.16:1 | Below WCAG 2.2 AA in those pairs | Adjust the pairs, not the brand color | HP-03 | Mitigation planned |
+| AUD-008 | Low | `HelloDeploy/apps/worker/src/deployment/dockerfile-generator.js` (`node:22-alpine`) | Hosting is pinned to Node 22, whose support ends in April 2027 | Upgrade needed soon after launch | Build on Node 22, also test on Node 24 | HP-01 | Mitigation planned |
+| AUD-009 | Medium | `HelloDeploy/packages/observability/src/audit.js` | The audit writer logs and continues when a write fails | Unsafe for financial records | Write financial audit entries in the same transaction | HP-01 | Mitigation planned |
+
+## Reuse
+
+| Source | Use in HelloPay |
+|---|---|
+| `HelloDeploy/packages/security/src/{encryption,token,redact}.js` | Secret encryption, token hashing, log redaction |
+| `HelloDeploy/packages/auth/src/password.js` | Argon2id password hashing |
+| `HelloDeploy/apps/web/src/middleware/{csrf,rate-limit,session}.js` | Middleware patterns |
+| `helloRun/src/services/ocr/ocr-preprocess.js` | Safe image inspection (HP-03) |
+| `helloRun/src/services/ocr/ocr-engine.js` | Bounded Tesseract worker (HP-05) |
+
+Code is copied and adapted. Sibling repositories are not modified.
+
+## Threats and controls
+
+| Threat | Control | Test IDs | Phase |
+|---|---|---|---|
+| Price manipulation | Amount fixed server-side when the origin project creates the session | T04 | HP-02 |
+| Cross-tenant access | Project resolved from the credential; other tenants get 404 | T03 | HP-02 |
+| Duplicate sessions | Unique idempotency key with request hash | T01, T02 | HP-02 |
+| Open redirect | Return URL origin allowlist | T28 | HP-02 |
+| Checkout token leakage | Hashed tokens, expiry, no token in logs, no referrer | T33 | HP-03 |
+| Malicious upload | Decoded format check, byte and pixel limits, private storage | T27 | HP-03 |
+| Admin compromise | Mandatory MFA, lockout, re-authentication, audit | T29 | HP-01 |
+| Reused proof or credit | Candidate flags and unique allocation | T08, T10 | HP-06, HP-07 |
+| Cap overshoot | Atomic conditional reservation | T11 | HP-04 |
+| Webhook forgery, replay and SSRF | Signed timestamped events, egress checks | T24, T28 | HP-08 |
+| Email overrun | Atomic shared permits | T19 to T22 | HP-09 |
+
+## Unverified, blocking live use
+
+- Commercial permission from MariBank and CIMB for the receiving accounts
+- PayPal commercial eligibility, currencies and fees
+- Resend plan, account sharing, usage reporting and reset time
+- Business registration, tax, invoicing and privacy obligations
+- Bank statement formats, needed for HP-07
+- Production host capacity, DNS and backup destination
+
+## Owner decisions still needed
+
+| Decision | Needed before |
+|---|---|
+| Safety buffer and stale-reconciliation threshold | HP-04 |
+| R2 bucket for private evidence | HP-05 |
+| Sample statement layouts, redacted | HP-07 |
+| Resend account arrangement | HP-09 |
+| Pilot flow confirmation | HP-11 |
+| Hosting arrangement | HP-12 |
+| Live activation | HP-13 |
