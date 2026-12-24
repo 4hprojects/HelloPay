@@ -10,6 +10,8 @@
   "scripts": {
     "dev": "node --env-file=.env --watch src/server.js",
     "start": "node src/server.js",
+    "worker": "node --env-file=.env src/worker.js",
+    "start:worker": "node src/worker.js",
     "services:up": "docker compose -f compose.dev.yml up -d --wait",
     "services:down": "docker compose -f compose.dev.yml down",
     "env:init": "node scripts/init-env.js",
@@ -25,9 +27,11 @@
     "test:unit": "node --test \"tests/unit/**/*.test.js\"",
     "test:integration": "node --test \"tests/integration/**/*.test.js\"",
     "test:e2e": "playwright test",
+    "fixtures:receipts": "node scripts/make-receipt-fixtures.js",
     "screenshots": "CAPTURE=1 playwright test"
   },
   "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
     "argon2": "^0.45.3",
     "connect-mongo": "^6.0.0",
     "ejs": "^7.0.2",
@@ -40,7 +44,8 @@
     "multer": "^2.5.0",
     "qrcode": "^1.5.4",
     "rate-limit-redis": "^6.0.2",
-    "sharp": "^0.35.6"
+    "sharp": "^0.35.6",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

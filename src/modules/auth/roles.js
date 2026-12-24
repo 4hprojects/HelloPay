@@ -1,9 +1,9 @@
 // Roles from docs/ADMIN_DASHBOARD.md. Customers and API services never sign in here:
 // a customer holds a checkout token and a service holds a project credential.
 export const ROLE_PERMISSIONS = Object.freeze({
-  super_admin: ['projects.manage', 'methods.manage', 'users.manage', 'payments.read', 'capacity.read', 'audit.read'],
-  payment_admin: ['payments.read', 'payments.decide', 'capacity.read'],
-  finance_admin: ['payments.read', 'capacity.read', 'reconciliation.manage', 'refunds.manage', 'audit.read'],
+  super_admin: ['projects.manage', 'methods.manage', 'users.manage', 'payments.read', 'proofs.read', 'capacity.read', 'audit.read'],
+  payment_admin: ['payments.read', 'proofs.read', 'payments.decide', 'capacity.read'],
+  finance_admin: ['payments.read', 'proofs.read', 'capacity.read', 'reconciliation.manage', 'refunds.manage', 'audit.read'],
   project_admin: ['payments.read'],
   support: ['payments.read_masked'],
 });

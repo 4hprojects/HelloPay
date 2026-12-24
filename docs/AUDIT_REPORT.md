@@ -25,7 +25,7 @@ Evidence paths are relative to `MyProjects/`.
 | AUD-003 | High | `HelloDeploy/apps/web/src/services/quota.service.js`; `HelloDeploy/apps/worker/src/deployment/container.js` | One container per project, default 256 MB and 0.25 CPU, 64 MB `/tmp`, at most 3 restarts | Separate web, OCR and notification processes do not fit as is | Choose raised quotas, separate projects or host-managed PM2 | Before HP-12 | Open |
 | AUD-004 | High | `new Resend(` in HelloRun, HelloTasks, HelloDeploy, HelloUniversity and hello_wellness_shop; `helloRun/src/services/email-budget.service.js` | Five apps contain Resend senders. HelloRun counts only its own sends, by UTC day, and critical mail bypasses its limit | HelloPay cannot assume the full 100 per day | Confirm account ownership, then use a dedicated account or a fixed share | Before HP-09 | Owner decision |
 | AUD-005 | Medium | `docs/CHECKOUT_WORKFLOW.md` step 2; `docs/IMPLEMENTATION_PLAN.md` | Capacity must be reserved before a QR is revealed, but QR checkout (HP-03) precedes capacity (HP-04) | A real QR could be shown without a cap check | Show only a marked sample QR until HP-04 passes | HP-03, HP-04 | Fixed in HP-04 |
-| AUD-006 | Medium | `docs/IMPLEMENTATION_PLAN.md` | HP-03 needs a proof path but private storage arrives in HP-05 | No storage for the demo | Local private-disk adapter now, R2 adapter later | HP-03, HP-05 | Mitigated in HP-03 |
+| AUD-006 | Medium | `docs/IMPLEMENTATION_PLAN.md` | HP-03 needs a proof path but private storage arrives in HP-05 | No storage for the demo | Local private-disk adapter now, R2 adapter later | HP-03, HP-05 | Encrypted local disk in HP-05; R2 needs a bucket |
 | AUD-007 | Medium | Computed from `docs/DESIGN_SYSTEM.md` tokens | On ivory, expired is 4.36:1 and unavailable 4.43:1. On mist, pending is 4.41:1, expired 4.01:1 and unavailable 4.07:1. The focus color on the deep surface is 2.16:1 | Below WCAG 2.2 AA in those pairs | Adjust the pairs, not the brand color | HP-03 | Fixed in HP-03 |
 | AUD-008 | Low | `HelloDeploy/apps/worker/src/deployment/dockerfile-generator.js` (`node:22-alpine`) | Hosting is pinned to Node 22, whose support ends in April 2027 | Upgrade needed soon after launch | Build on Node 22, also test on Node 24 | HP-01 | CI written, Node 24 not yet run |
 | AUD-009 | Medium | `HelloDeploy/packages/observability/src/audit.js` | The audit writer logs and continues when a write fails | Unsafe for financial records | Write financial audit entries in the same transaction | HP-01 | Fixed in HP-01 |
@@ -75,7 +75,7 @@ Code is copied and adapted. Sibling repositories are not modified.
 
 | Decision | Needed before |
 |---|---|
-| R2 bucket for private evidence | HP-05 |
+| R2 bucket for private evidence, and how long to keep proof images | HP-12 |
 | Sample statement layouts, redacted | HP-07 |
 | Resend account arrangement | HP-09 |
 | Pilot flow confirmation | HP-11 |

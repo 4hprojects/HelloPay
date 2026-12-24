@@ -51,3 +51,25 @@ export function safeEqual(a, b) {
   const right = Buffer.from(String(b ?? ''));
   return left.length === right.length && timingSafeEqual(left, right);
 }
+
+const FILE_MAGIC = Buffer.from('HPE1');
+
+/** Encrypt a file: magic, 12-byte IV, 16-byte tag, then data. */
+export function sealBytes(buffer, purpose) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv(ALGORITHM, config.encryptionKey, iv);
+  cipher.setAAD(Buffer.from(purpose));
+  const data = Buffer.concat([cipher.update(buffer), cipher.final()]);
+  return Buffer.concat([FILE_MAGIC, iv, cipher.getAuthTag(), data]);
+}
+
+/** Decrypt a file. Files stored before HP-05 have no magic and are returned as they are: callers check the hash. */
+export function openBytes(sealed, purpose) {
+  if (!sealed.subarray(0, 4).equals(FILE_MAGIC)) {
+    return sealed;
+  }
+  const decipher = createDecipheriv(ALGORITHM, config.encryptionKey, sealed.subarray(4, 16), { authTagLength: 16 });
+  decipher.setAAD(Buffer.from(purpose));
+  decipher.setAuthTag(sealed.subarray(16, 32));
+  return Buffer.concat([decipher.update(sealed.subarray(32)), decipher.final()]);
+}

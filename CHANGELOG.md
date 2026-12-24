@@ -1,5 +1,14 @@
 # Changelog
 
+## HP-05 — 2026-12-24
+- Added a separate receipt worker (`npm run worker`) that reads text from each proof with Tesseract.js. It runs on this machine; no image is sent elsewhere.
+- Added a durable reading queue in MongoDB: one worker per job, three attempts, and recovery when a worker stops. A readable proof moves to manual review, an unreadable one to closer review. Neither verifies a payment.
+- Proof images and the text read from them are now encrypted at rest. Every read checks the image against its recorded hash.
+- Added a payment page that shows the proof beside its text to super, payment and finance admins. Each view is audited.
+- Backups and the restore rehearsal now include proof images.
+- Not built: R2 storage (no bucket yet) and automatic deletion of old proofs (needs a retention decision).
+- Verified locally on Node 22: lint clean, 118 unit and integration tests and 52 browser tests passed, live walkthrough and restore rehearsal passed.
+
 ## HP-04 — 2026-12-24
 - Added a monthly limit per bank: PHP 250,000 cap less a PHP 10,000 safety buffer. A checkout reserves its amount before any QR code appears, and parallel checkouts cannot pass the limit.
 - Added bank records: money in and out, outside deposits, matching to a payment, and bank checks that must equal the bank's own total. Matching money does not verify a payment.

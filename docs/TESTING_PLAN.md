@@ -44,12 +44,13 @@ Release: all critical tests pass, no unresolved critical security/financial inte
 
 ## Results
 
-Run on 2026-12-24, Node 22.23.1, local sandbox, synthetic data: `npm test` 105 passed, `npm run test:e2e` 49 passed (16 more are screenshot captures, skipped by default). Cases not listed have not been run.
+Run on 2026-12-24, Node 22.23.1, local sandbox, synthetic data: `npm test` 118 passed, `npm run test:e2e` 52 passed (16 more are screenshot captures, skipped by default). Cases not listed have not been run.
 
 | ID | Result | Evidence |
 |---|---|---|
 | T01, T02, T03, T04 | Pass | tests/integration/api.test.js |
 | T05 | Pass for submission. Manual review itself is HP-07 | tests/integration/checkout.test.js |
+| T06 | Pass for reading: unclear receipts go to review with nothing guessed. Null fields are HP-06 | tests/integration/ocr.test.js |
 | T09 | Pass for recording credits. Allocation is HP-07 | tests/integration/capacity.test.js |
 | T11, T12, T13, T14 | Pass. T14 covers withdrawals; refunds are HP-07 | tests/integration/capacity.test.js |
 | T15 | Partial: late proof goes to review and is counted. Sent alerts are HP-09 | tests/integration/checkout.test.js, capacity.test.js |
@@ -57,6 +58,6 @@ Run on 2026-12-24, Node 22.23.1, local sandbox, synthetic data: `npm test` 105 p
 | T27 | Pass | tests/integration/checkout.test.js |
 | T28 | Partial: open redirect blocked. SSRF applies from HP-08 | tests/unit/payment-rules.test.js |
 | T29 | Partial: page access denied and audited. Refunds are HP-07 | tests/integration/auth.test.js |
-| T30 | Partial: database restore matched. Job recovery is HP-08 | scripts/rehearse-restore.sh |
+| T30 | Partial: database and proof images restored and matched, receipt jobs recover. Webhook and email jobs are HP-08 and HP-09 | scripts/rehearse-restore.sh, tests/integration/ocr.test.js |
 | T33 | Pass | tests/integration/checkout.test.js |
 | T34 | Pass by automated checks. No screen reader or real phone tested | tests/e2e/checkout.spec.js |

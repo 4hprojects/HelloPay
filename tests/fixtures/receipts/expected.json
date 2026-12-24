@@ -1,0 +1,28 @@
+{
+  "wallet-light.png": [
+    "PHP 1,099.00",
+    "Sample Payee",
+    "4321",
+    "0012 3456 78901",
+    "Dec 24, 2026 2:49 PM"
+  ],
+  "bank-dark.webp": [
+    "PHP 25,450.75",
+    "Sample Payee",
+    "IB20261224000817",
+    "24/12/2026 14:49:07"
+  ],
+  "taglish-compressed.jpg": [
+    "PHP 500.00",
+    "Sample Payee",
+    "000 778 120 455",
+    "2026-12-24 08:05"
+  ],
+  "sideways-photo.jpg": [
+    "PHP 2,150.00",
+    "Sample Payee",
+    "9040 1177 0032",
+    "12/24/2026 09:15 AM"
+  ],
+  "unreadable-blur.jpg": []
+}

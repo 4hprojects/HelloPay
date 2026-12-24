@@ -8,7 +8,7 @@
   <% if (payments.length === 0) { %><p class="empty">No payments match.</p><% } else { %><table>
   <thead><tr><th scope="col">Payment ID</th><th scope="col">Status</th><th scope="col" class="num">Amount</th><th scope="col">Project</th><th scope="col">Order</th><th scope="col">Method</th><th scope="col">Customer</th><th scope="col">Created</th></tr></thead>
   <tbody><% for (const payment of payments) { const display = STATE_DISPLAY[payment.state]; %>
-    <tr><td class="mono"><%= payment.publicId %></td><td><span class="status tone-<%= display.tone %>"><%- icon(display.icon) %><%= display.label %></span></td><td class="num"><%= formatMoney(payment.amountMinor, payment.currency) %></td><td><%= payment.projectName %></td><td class="mono"><%= payment.orderId %></td><td><%= payment.methodName || 'Not chosen' %></td><td><%= maskEmail(payment.customer.email) %></td><td><%= formatDate(payment.createdAt) %></td></tr>
+    <tr><td class="mono"><a href="/admin/payments/<%= payment.publicId %>"><%= payment.publicId %></a></td><td><span class="status tone-<%= display.tone %>"><%- icon(display.icon) %><%= display.label %></span></td><td class="num"><%= formatMoney(payment.amountMinor, payment.currency) %></td><td><%= payment.projectName %></td><td class="mono"><%= payment.orderId %></td><td><%= payment.methodName || 'Not chosen' %></td><td><%= maskEmail(payment.customer.email) %></td><td><%= formatDate(payment.createdAt) %></td></tr>
   <% } %></tbody></table><% } %>
 </div>
 <% if (next) { %><p><a href="/admin/payments?status=<%= state %>&amp;before=<%= next %>">Older payments</a></p><% } %>

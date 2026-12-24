@@ -4,6 +4,10 @@ import { grantRole } from '../../src/modules/auth/auth.service.js';
 import { recordTransaction } from '../../src/modules/capacity/capacity.service.js';
 import { selectMethod } from '../../src/modules/checkout/checkout.service.js';
 import { PaymentMethod } from '../../src/modules/providers/method.model.js';
+import { submitProof } from '../../src/modules/evidence/proof.service.js';
+import { processNext } from '../../src/modules/ocr/ocr.service.js';
+import { createEngine } from '../../src/modules/ocr/engine.js';
+import { receiptFile } from '../helpers/receipts.js';
 import { totpCode } from '../../src/modules/auth/totp.js';
 
 async function signIn(page, roles, onSetup = () => {}) {
@@ -35,27 +39,37 @@ const test = base.extend({
       const actor = { actorType: 'user', actorId: 'test' };
       await recordTransaction('maribank', { ...base, amountMinor: 50_000, reference: 'EXT 0001', classification: 'external' }, actor);
       await recordTransaction('maribank', { ...base, amountMinor: 75_000, reference: 'UNK 0002', classification: 'unknown' }, actor);
+      const reviewed = await makeCheckout(server.app);
+      const waiting = await selectMethod(reviewed.payment, method._id);
+      await submitProof(waiting, { buffer: await receiptFile('wallet-light.png'), reference: '0012 3456 78901' });
+      const engine = createEngine();
+      await processNext(engine);
+      await engine.stop();
       const context = await browser.newContext({ baseURL: server.url });
       await signIn(await context.newPage(), ['super_admin', 'finance_admin']);
-      await use({ context, projectPath: `/admin/projects/${project._id}` });
+      await use({ context, paths: { project: `/admin/projects/${project._id}`, payment: `/admin/payments/${reviewed.payment.publicId}` } });
       await context.close();
     },
     { scope: 'worker' },
   ],
 });
 
-const PATHS = ['/admin', '/admin/payments', '/admin/limits', '/admin/limits/maribank', '/admin/methods', '/admin/methods/cimb', '/admin/projects', '/admin/projects/new', 'project', '/admin/audit', '/admin/confirm'];
+const PATHS = ['/admin', '/admin/payments', 'payment', '/admin/limits', '/admin/limits/maribank', '/admin/methods', '/admin/methods/cimb', '/admin/projects', '/admin/projects/new', 'project', '/admin/audit', '/admin/confirm'];
 for (const width of [320, 768, 1440]) {
   for (const path of PATHS) {
     test(`admin page ${path} at ${width}px`, async ({ admin }) => {
       const page = await admin.context.newPage();
       await page.setViewportSize({ width, height: 900 });
-      const response = await page.goto(path === 'project' ? admin.projectPath : path);
+      const response = await page.goto(admin.paths[path] ?? path);
       expect(response.status()).toBe(200);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      if (path === 'payment') {
+        await expect(page.getByText('0012 3456 78901')).toHaveCount(2); // typed, and read from the image
+        expect(await page.locator('.proof img').evaluate((image) => image.naturalWidth)).toBe(1080);
+      }
       await expectNoOverflow(page);
       await expectAccessible(page);
-      if (process.env.CAPTURE && width === 1440 && ['/admin/payments', '/admin/methods', '/admin/limits/maribank', 'project'].includes(path)) {
+      if (process.env.CAPTURE && width === 1440 && ['/admin/payments', '/admin/methods', '/admin/limits/maribank', 'project', 'payment'].includes(path)) {
         await page.screenshot({ path: `docs/screenshots/admin-${path.split('/').at(-1)}.png`, fullPage: true });
       }
       await page.close();

@@ -1,0 +1,39 @@
+<%- include('../partials/admin-start', { title, section: '/admin/payments' }) %>
+<div class="stack">
+  <div><a href="/admin/payments">Payments</a><h1 class="mono"><%= payment.publicId %></h1></div>
+  <p class="status tone-<%= STATE_DISPLAY[payment.state].tone %>"><%- icon(STATE_DISPLAY[payment.state].icon) %><%= STATE_DISPLAY[payment.state].label %></p>
+</div>
+<section class="narrow">
+  <dl class="facts">
+    <div><dt>Amount expected</dt><dd class="hp-amount"><%= formatMoney(payment.amountMinor, payment.currency) %></dd></div>
+    <div><dt>Project</dt><dd><%= projectName %></dd></div>
+    <div><dt>Order</dt><dd class="mono"><%= payment.orderId %></dd></div>
+    <div><dt>Method</dt><dd><%= methodName || 'Not chosen' %></dd></div>
+    <div><dt>Customer</dt><dd><%= maskEmail(payment.customer.email) %></dd></div>
+    <div><dt>Created</dt><dd><%= formatDate(payment.createdAt) %></dd></div>
+  </dl>
+</section>
+<% if (proofs) { %>
+<% if (!proofs.length) { %><p class="muted">The customer has not sent a proof.</p><% } %>
+<% for (const proof of proofs) { %>
+<section class="stack" aria-labelledby="proof-<%= proof.attempt %>">
+  <h2 id="proof-<%= proof.attempt %>">Proof <%= proof.attempt %></h2>
+  <p>A receipt is a claim. It does not show that the money arrived.</p>
+  <div class="proof">
+    <a href="<%= base %>/proofs/<%= proof.attempt %>/image"><img src="<%= base %>/proofs/<%= proof.attempt %>/image" alt="Receipt sent by the customer, proof <%= proof.attempt %>. Opens the full image."></a>
+    <div class="stack">
+      <dl class="facts">
+        <div><dt>Reference the customer typed</dt><dd class="mono"><%= proof.inputReference %></dd></div>
+        <div><dt>Sent</dt><dd><%= formatDate(proof.createdAt) %><%= proof.late ? ', after the session closed' : '' %></dd></div>
+        <div><dt>Text reading</dt><dd><%= proof.reading %></dd></div>
+      </dl>
+      <% if (proof.lines) { %>
+      <h3>Text read from the image</h3>
+      <p class="muted small">Read by software, which confuses similar characters such as I and 1. Compare it with the image.</p>
+      <% if (proof.lines.length) { %><ol class="read-lines mono"><% for (const line of proof.lines) { %><li><%= line.text %><% if (line.confidence < 80) { %> <span class="small tone-pending">(unsure)</span><% } %></li><% } %></ol><% } else { %><p>No text was found.</p><% } %>
+      <% } %>
+    </div>
+  </div>
+</section>
+<% } } %>
+<%- include('../partials/admin-end') %>

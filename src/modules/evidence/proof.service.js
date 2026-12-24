@@ -4,6 +4,7 @@ import { sha256 } from '../../lib/crypto.js';
 import { withTransaction } from '../../lib/database.js';
 import { AppError, isDuplicateKey } from '../../lib/errors.js';
 import { ensureAccount, ensurePeriod, markPending } from '../capacity/capacity.service.js';
+import { enqueueReading } from '../ocr/ocr.service.js';
 import { Payment } from '../payments/payment.model.js';
 import { transition } from '../payments/payment.service.js';
 import { PROOF_STATES } from '../payments/states.js';
@@ -93,6 +94,7 @@ export async function submitProof(payment, { buffer, reference }) {
         ],
         { session },
       );
+      await enqueueReading(attempt, session);
       if (account) {
         await markPending({ payment: updated, account, now: new Date() }, session);
       }

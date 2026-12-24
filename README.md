@@ -3,7 +3,7 @@
 Approved planning baseline v1.0, 12 December 2026. Internal payment orchestration for 4HProjects and its Hello ecosystem. Proposed checkout URL: https://hellopay.hellodeploy.online (not verified deployed).
 
 ## Start here
-Read AGENTS.md, then docs/IMPLEMENTATION_PLAN.md for phase status. HP-00 to HP-04 are built: a local sandbox with admin sign-in, a payment API, customer checkout and monthly bank limits. It cannot take real money, verify a payment, send email or notify a project yet.
+Read AGENTS.md, then docs/IMPLEMENTATION_PLAN.md for phase status. HP-00 to HP-05 are built: a local sandbox with admin sign-in, a payment API, customer checkout, monthly bank limits and receipt reading. It cannot take real money, verify a payment, send email or notify a project yet.
 
 ## Run it locally
 Needs Docker and Node 22.13 or later (`nvm use`).
@@ -14,6 +14,7 @@ npm run env:init         # writes .env with random secrets, never overwrites
 npm run services:up      # MongoDB on 27019, test MongoDB on 27020, Redis on 6380
 npm run seed:demo        # fictional project and sample payment methods
 npm run dev              # http://localhost:4100
+npm run worker           # in another terminal: reads uploaded receipts
 npm run demo:checkout    # in a second terminal: prints a checkout link
 npm run admin:create -- you@example.com "Your Name" super_admin
 npm run admin:grant -- you@example.com finance_admin   # needed to record bank money
@@ -33,7 +34,7 @@ npm run screenshots      # browser suite, and refreshes docs/screenshots/
 npm run db:rehearse      # encrypted backup, restore and comparison
 ```
 
-Database backups do not include proof images in `var/evidence`. Keep a safe copy of `ENCRYPTION_KEY` and `BACKUP_PASSPHRASE`: without them, data and backups cannot be read.
+Backups include the proof images in `var/evidence`. Keep a safe copy of `ENCRYPTION_KEY` and `BACKUP_PASSPHRASE`: without them, proof images, data and backups cannot be read.
 
 ## Scope
 Manual QR Ph (MariBank/CIMB), eligible international PayPal payments, proof ingestion, OCR normalization, risk assessment, actual-funds human verification, bank reconciliation, bank capacity controls, signed project notifications and quota-aware Resend emails. HelloRun is the first pilot. Later: other Hello projects, approved PayMongo/Maya adapters. No custody, independent merchant settlement or unauthorized commercial collections.
