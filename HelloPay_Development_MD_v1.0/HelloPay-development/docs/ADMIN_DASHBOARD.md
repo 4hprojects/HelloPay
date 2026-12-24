@@ -1,0 +1,7 @@
+# Administration and reporting
+
+Navigation: Overview, Payments, Verification Queue, Bank Accounts, Reconciliation, Projects, Refunds, Notifications, Email Center, Reports, Users/Roles, Audit Logs, Settings, System Health.
+
+Overview: verified/pending amount and count by currency/project, risk queue, each bank gross/pending/reserved/remaining and freshness, email daily/monthly usage and queued age, webhook failures, worker/backups health. No sample metrics presented as real. Bank settings versioned, reason required, show enabled/disabled and cause, actual vs internal limits. Payment review shows original proof and actual ledger side-by-side, findings and reasons; request correction, reject, approve with unique credit, escalate exceptions. Prevent double action with version check. Reports: gross collections, verified sales, fees/net, refunds, disputes, unmatched credits, outstanding proofs, email and audit; date/project/provider/currency/status filters. CSV export project-scoped and formula-injection safe. Separate payment acknowledgment from legally required invoice.
+
+Roles: Super Admin config/users/projects, Payment Admin decisions but no limit/QR changes, Finance Admin statements/reconciliation/refunds, Project Admin own project limited records, Support masked scoped read-only, Customer own checkout, API service scoped credentials. MFA, sensitive reauth, dual approval where feasible, audit. Daily reconcile, inspect queue, resolve unmatched credits/alerts; monthly close; periodic restore/access reviews.

@@ -1,0 +1,9 @@
+# Security and privacy
+
+Threats: forged/reused proof, duplicate ledger allocation, manipulated price, token leakage, cross-tenant access, malicious image, SSRF/open redirect, webhook replay, email overrun, admin compromise, data loss, compromised QR settings. Map threats to tests and controls in audit.
+
+TLS, secure HttpOnly SameSite cookies, CSRF for session endpoints, CSP, validation, rate limits, session expiry, MFA and reauthentication for privileged operations. Scope all queries/exports by project/environment; secrets hashed or encrypted as appropriate, rotate, never log. Opaque checkout tokens, no PII in URLs, allowlist return origins. Webhook raw HMAC and timestamp, replay/inbox dedup, private-network egress restrictions. Private R2, signed short-lived access after authorization, upload magic bytes and decompression/pixel limits, sandbox processing. No bank credentials, PIN, OTP, full card data. Authenticated admin changes to QR require payee verification, audit and reauth.
+
+Financial integrity: immutable original events, atomic reservations/allocations/outbox, optimistic locks, integer minor units, no automatic manual approval, gross caps not a compliance workaround. Audit redacted before/after, actor, reason, correlation ID. Restrict audit modifications and retain backups.
+
+Privacy: confirm applicable Philippine privacy, tax and recordkeeping obligations with qualified advice; notice and lawful processing, minimize screenshot and customer details, retention/deletion and access requests, incident response. Proposed 90-day hot evidence retention subject to legal/dispute holds and actual retention policy; do not purge financial records blindly. Encrypted backups, restore drills, incident pause and reconciliation before reopening. No external AI proof transfer by default. Production gate requires provider/bank permission, registration, privacy/refund/invoice policies, security testing and owner release approval.
