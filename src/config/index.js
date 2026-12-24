@@ -34,6 +34,11 @@ export function loadConfig(source) {
     problems.push('PAYMENT_LIVE_ENABLED must be false: live payments are not released');
   }
 
+  // Real email needs its own owner approval. Only the pretend sender exists, and RESEND_API_KEY is never read.
+  if (!['', 'mock'].includes(read('EMAIL_PROVIDER'))) {
+    problems.push('EMAIL_PROVIDER must be mock: real email is not released');
+  }
+
   const environment = read('APP_ENVIRONMENT') || 'development';
   if (!ENVIRONMENTS.includes(environment)) {
     problems.push(`APP_ENVIRONMENT must be one of: ${ENVIRONMENTS.join(', ')}`);
@@ -82,6 +87,9 @@ export function loadConfig(source) {
     reservationMinutes: integer('RESERVATION_MINUTES', 30, 5, 1440),
     maxProofBytes: integer('MAX_PROOF_BYTES', 10 * 1024 * 1024, 1024, 25 * 1024 * 1024),
     maxProofPixels: integer('MAX_PROOF_PIXELS', 40_000_000, 10_000, 100_000_000),
+    // Account-wide totals at which HelloPay stops sending. Lower them to leave room for other projects.
+    emailDailyCap: integer('RESEND_DAILY_CAP', 100, 0, 100),
+    emailMonthlyCap: integer('RESEND_MONTHLY_CAP', 3000, 0, 3000),
     maxProofAttempts: integer('MAX_PROOF_ATTEMPTS', 5, 1, 20),
   };
 

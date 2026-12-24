@@ -1,0 +1,26 @@
+<% const display = EMAIL_DISPLAY[email.state]; %>
+<%- include('../partials/admin-start', { title, section: '/admin/emails' }) %>
+<div class="stack">
+  <div><a href="/admin/emails">Emails</a><h1><%= email.subject %></h1></div>
+  <p class="label tone-<%= display.tone %>"><%= display.label %></p>
+</div>
+<section class="narrow">
+  <dl class="facts">
+    <div><dt>Payment</dt><dd class="mono"><a href="/admin/payments/<%= email.publicId %>"><%= email.publicId %></a></dd></div>
+    <div><dt>To</dt><dd><%= maskEmail(email.to) %></dd></div>
+    <div><dt>Created</dt><dd><%= formatDate(email.createdAt) %></dd></div>
+    <div><dt>Last try</dt><dd><%= formatDate(email.lastAttemptAt) %></dd></div>
+    <% if (email.errorCode) { %><div><dt>Problem</dt><dd><%= emailProblem(email.errorCode) %></dd></div><% } %>
+  </dl>
+</section>
+<% if (email.state === 'failed') { %><form class="stack narrow" method="post" action="/admin/emails/<%= email._id %>/retry">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <% if (email.errorCode === 'OUTCOME_UNKNOWN') { %><p>This email may already have arrived. The customer could get it twice.</p><% } %>
+  <div><button class="hp-button hp-button-secondary" type="submit">Send again</button></div>
+</form><% } %>
+<section class="stack">
+  <h2>Text</h2>
+  <p class="muted">The customer's private link is hidden here. <a href="/admin/emails/<%= email._id %>/preview">Open the designed version</a></p>
+  <pre class="panel email-text"><%= text %></pre>
+</section>
+<%- include('../partials/admin-end') %>

@@ -9,6 +9,7 @@ import { writeAudit } from '../audit/audit.js';
 import { confirmCode } from '../auth/auth.service.js';
 import { can, projectFilter } from '../auth/roles.js';
 import { BankTransaction } from '../capacity/capacity.model.js';
+import { EmailMessage } from '../email/email.model.js';
 import { ProofAttempt } from '../evidence/proof.model.js';
 import { readEvidence } from '../evidence/storage.js';
 import { OcrJob, OcrResult } from '../ocr/ocr.model.js';
@@ -128,11 +129,12 @@ export function createReviewRouter() {
   async function renderPayment(req, res, { error = null, form = null } = {}) {
     const payment = await findPayment(req);
     const reviewer = can(req.user, 'proofs.read');
-    const [project, method, proofs, events] = await Promise.all([
+    const [project, method, proofs, events, emails] = await Promise.all([
       Project.findById(payment.projectId).select('name').lean(),
       PaymentMethod.findById(payment.methodId).select('displayName').lean(),
       reviewer ? loadProofs(payment) : null,
       PaymentEvent.find({ paymentId: payment._id }).sort({ sequence: 1 }).lean(),
+      can(req.user, 'emails.manage') ? EmailMessage.find({ paymentId: payment._id }).sort({ _id: 1 }).select('subject state errorCode createdAt').lean() : [],
     ]);
     if (proofs?.length) {
       await auditView(req, payment, { part: 'text' });
@@ -166,6 +168,7 @@ export function createReviewRouter() {
       methodName: method?.displayName,
       proofs,
       events,
+      emails,
       review,
       plainMoney,
       error: error?.message ?? null,

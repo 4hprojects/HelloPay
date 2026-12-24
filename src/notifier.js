@@ -1,10 +1,12 @@
-// Sends queued project updates and closes checkouts whose time has passed.
-// Run more than one if needed: each update is leased to a single worker.
+// Sends queued project updates and customer emails, and closes checkouts whose time has passed.
+// Run more than one if needed: each update and email is leased to a single worker.
 import { setTimeout as sleep } from 'node:timers/promises';
 import { config } from './config/index.js';
 import { connectDatabase, disconnectDatabase } from './lib/database.js';
 import { logger } from './lib/logger.js';
 import { expireOverdue } from './modules/payments/payment.service.js';
+import { sendNextEmail } from './modules/email/email.service.js';
+import { createMockProvider } from './modules/email/mock-provider.js';
 import { attemptDelivery, claimDelivery } from './modules/webhooks/webhook.service.js';
 
 const IDLE_MS = 1000;
@@ -36,6 +38,15 @@ async function sendUpdates() {
   await Promise.all(running.values());
 }
 
+async function sendEmails() {
+  const provider = createMockProvider({ report: true });
+  while (!signal.aborted) {
+    const result = await sendNextEmail(provider).catch(report);
+    const more = result && !['idle', 'blocked', 'usage'].includes(result);
+    await pause(more ? 200 : IDLE_MS); // five a second: half of what the provider allows the whole account
+  }
+}
+
 async function closeExpired() {
   while (!signal.aborted) {
     await expireOverdue().catch(report);
@@ -45,6 +56,6 @@ async function closeExpired() {
 
 await connectDatabase(config.mongoUri);
 logger.info('notification worker started', { environment: config.environment });
-await Promise.all([sendUpdates(), closeExpired()]);
+await Promise.all([sendUpdates(), sendEmails(), closeExpired()]);
 await disconnectDatabase();
 process.exit(0);

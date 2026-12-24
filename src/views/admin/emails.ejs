@@ -1,0 +1,26 @@
+<%- include('../partials/admin-start', { title, section: '/admin/emails' }) %>
+<h1>Emails</h1>
+<div class="notice"><%- icon('info') %><p>Pretend sender. No email leaves this machine. A failed or waiting email never changes the payment.</p></div>
+<% if (health.blocked) { %><div class="notice"><%- icon('triangle-alert') %><div class="stack">
+  <p>Sending is paused until <%= formatDate(health.blocked.until) %>. <%= EMAIL_PAUSES[health.blocked.reason] %></p>
+  <form method="post" action="/admin/emails/recheck"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="hp-button hp-button-secondary" type="submit">Check again now</button></form>
+</div></div><% } else if (health.overdue) { %><div class="notice"><%- icon('triangle-alert') %><p>Some emails have waited over 5 minutes. Check that the notification worker is running.</p></div><% } %>
+<section class="stack narrow">
+  <h2>Account usage</h2>
+  <p class="muted">Reported by the email account. It includes every project that uses the account.</p>
+  <dl class="facts">
+    <% for (const [label, window] of [['Today', health.daily], ['This month', health.monthly]]) { %><div><dt><%= label %></dt><dd class="num"><% if (!window) { %>Not known yet<% } else if (window.over) { %>Reset, not checked yet<% } else { %><%= window.used.toLocaleString('en') %> of <%= window.cap.toLocaleString('en') %><br><span class="muted small">Resets <%= formatDate(window.resetsAt) %></span><% } %></dd></div>
+    <% } %><div><dt>Last checked</dt><dd><%= health.takenAt ? formatDate(health.takenAt) : 'Never' %></dd></div>
+    <div><dt>Waiting</dt><dd><%= health.waiting %><% if (health.oldestWaiting) { %>, oldest from <%= formatDate(health.oldestWaiting) %><% } %></dd></div>
+    <div><dt>Results so far</dt><dd><%= health.counts.delivered || 0 %> delivered, <%= health.counts.accepted || 0 %> accepted, <%= health.counts.bounced || 0 %> bounced, <%= health.counts.failed || 0 %> failed</dd></div>
+  </dl>
+</section>
+<div class="table-scroll" role="region" aria-label="Emails" tabindex="0">
+  <% if (!rows.length) { %><p class="empty">No emails yet. Customers get one when a payment is verified, needs a correction, is rejected or is refunded.</p><% } else { %><table>
+  <thead><tr><th scope="col">Payment ID</th><th scope="col">Email</th><th scope="col">To</th><th scope="col">Result</th><th scope="col" class="num">Tries</th><th scope="col">Created</th></tr></thead>
+  <tbody><% for (const row of rows) { %>
+    <tr><td class="mono"><a href="/admin/payments/<%= row.publicId %>"><%= row.publicId %></a></td><td><a href="/admin/emails/<%= row._id %>"><%= row.subject %></a></td><td><%= maskEmail(row.to) %></td><td><span class="label tone-<%= EMAIL_DISPLAY[row.state].tone %>"><%= EMAIL_DISPLAY[row.state].label %></span><% if (row.errorCode) { %><br><span class="muted small"><%= emailProblem(row.errorCode) %></span><% } %><% if (row.complainedAt) { %><br><span class="muted small">Marked as spam</span><% } %></td><td class="num"><%= row.attempts %></td><td><%= formatDate(row.createdAt) %></td></tr>
+  <% } %></tbody></table><% } %>
+</div>
+<% if (rows.length >= page) { %><p class="muted small">Shows the latest <%= page %> failed emails first, then the latest <%= page %> others.</p><% } %>
+<%- include('../partials/admin-end') %>

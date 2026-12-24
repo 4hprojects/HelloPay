@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><%= subject %></title>
+</head>
+<body style="margin:0;padding:0;background:#F7F5ED;color:#192B25;font-family:'IBM Plex Sans',Arial,sans-serif;font-size:16px;line-height:1.5">
+<main>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F7F5ED"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#FFFFFF;border:1px solid #DADFD8;border-radius:6px">
+<tr><td style="background:#173F35;padding:20px 24px;border-radius:5px 5px 0 0;color:#FFFFFF;font-family:Manrope,Arial,sans-serif;font-size:20px;font-weight:700">HelloPay</td></tr>
+<tr><td style="padding:24px">
+<h1 style="margin:0 0 12px;font-family:Manrope,Arial,sans-serif;font-size:22px;line-height:1.25;color:<%= tone %>"><%= status %></h1>
+<p style="margin:0 0 16px"><%= intro %></p>
+<% if (note) { %><p style="margin:0 0 4px;font-weight:600">Message from our reviewer</p>
+<p style="margin:0 0 16px;overflow-wrap:anywhere"><%= note %></p><% } %>
+<table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #DADFD8;margin:0 0 20px">
+<% for (const [label, value] of rows) { %><tr><th scope="row" align="left" valign="top" style="padding:10px 12px 10px 0;border-bottom:1px solid #DADFD8;color:#52635B;font-weight:400;white-space:nowrap"><%= label %></th><td align="right" style="padding:10px 0;border-bottom:1px solid #DADFD8;font-weight:600;overflow-wrap:anywhere;word-break:break-word"><%= value %></td></tr>
+<% } %></table>
+<p style="margin:0 0 20px"><a href="<%= url %>" style="display:inline-block;background:#173F35;color:#FFFFFF;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:6px"><%= button %></a></p>
+<p style="margin:0;color:#52635B;font-size:14px">This link opens your payment. Do not forward this email.</p>
+</td></tr>
+<tr><td style="padding:16px 24px;border-top:1px solid #DADFD8;color:#52635B;font-size:14px">
+<% if (support) { %>Need help? Write to <a href="mailto:<%= support %>" style="color:#245044"><%= support %></a>.<% } else { %>Need help? Contact <%= projectName %>.<% } %>
+<br>HelloPay never asks for your password, PIN or one-time code.
+</td></tr>
+</table>
+</td></tr></table>
+</main>
+</body>
+</html>

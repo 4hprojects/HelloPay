@@ -2,7 +2,7 @@
 <h1>Overview</h1>
 <div class="notice"><%- icon('info') %><div>
   <h2>Sandbox only</h2>
-  <p>Live payments are off and cannot be turned on in this version. Email arrives in a later phase.</p>
+  <p>Live payments are off and cannot be turned on in this version. Emails go to a pretend sender and never leave this machine.</p>
 </div></div>
 <% if (waiting !== null) { %><section class="stack">
   <h2>Verification queue</h2>
@@ -12,6 +12,12 @@
   <h2>Project updates</h2>
   <p><% if (updates.failed) { %><a href="/admin/updates"><%= updates.failed %> <%= updates.failed === 1 ? 'update was' : 'updates were' %> not delivered</a><% } else { %>No failed updates.<% } %></p>
   <% if (updates.overdue) { %><p><%= updates.overdue %> <%= updates.overdue === 1 ? 'update has' : 'updates have' %> waited over 5 minutes. Check that the notification worker is running.</p><% } %>
+</section><% } %>
+<% if (emails) { %><section class="stack">
+  <h2>Emails</h2>
+  <p><% if (emails.counts.failed) { %><a href="/admin/emails"><%= emails.counts.failed %> <%= emails.counts.failed === 1 ? 'email' : 'emails' %> failed</a><% } else { %>No failed emails.<% } %> <%= emails.waiting %> waiting.<% if (emails.daily && !emails.daily.over) { %> <%= emails.daily.used %> of <%= emails.daily.cap %> used today.<% } %></p>
+  <% if (emails.blocked) { %><p>Sending is paused until <%= formatDate(emails.blocked.until) %>.</p><% } %>
+  <% if (emails.overdue && !emails.blocked) { %><p>Some emails have waited over 5 minutes. Check that the notification worker is running.</p><% } %>
 </section><% } %>
 <% if (banks.length) { %><section class="stack">
   <h2>Bank limits this month</h2>

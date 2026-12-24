@@ -32,3 +32,12 @@ test('lists every missing secret without printing values', () => {
     return true;
   });
 });
+
+test('only the pretend email sender can be chosen, and the caps cannot be raised', () => {
+  assert.throws(() => loadConfig({ ...valid, EMAIL_PROVIDER: 'resend' }), /real email is not released/);
+  assert.throws(() => loadConfig({ ...valid, RESEND_DAILY_CAP: '101' }), /RESEND_DAILY_CAP/);
+  assert.throws(() => loadConfig({ ...valid, RESEND_MONTHLY_CAP: '3001' }), /RESEND_MONTHLY_CAP/);
+  const loaded = loadConfig({ ...valid, RESEND_API_KEY: 'a-key-that-stays-unused', RESEND_DAILY_CAP: '40' });
+  assert.equal(loaded.emailDailyCap, 40);
+  assert.ok(!JSON.stringify(loaded).includes('stays-unused'));
+});

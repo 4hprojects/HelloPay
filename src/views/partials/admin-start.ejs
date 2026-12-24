@@ -12,6 +12,7 @@
           ['/admin/methods', 'Bank accounts', 'landmark', can('methods.manage')],
           ['/admin/projects', 'Projects', 'folder', can('projects.manage')],
           ['/admin/updates', 'Project updates', 'send', can('webhooks.manage')],
+          ['/admin/emails', 'Emails', 'mail', can('emails.manage')],
           ['/admin/audit', 'Audit log', 'shield', can('audit.read')],
         ]; %>
         <% for (const [href, label, glyph, visible] of links.filter((link) => link[3])) { %>

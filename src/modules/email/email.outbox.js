@@ -1,0 +1,107 @@
+// Writes the customer's email for a payment change. See docs/EMAIL_QUOTA_MANAGER.md.
+import { fileURLToPath } from 'node:url';
+import ejs from 'ejs';
+import { decrypt, encrypt } from '../../lib/crypto.js';
+import { formatDate, formatMoney } from '../../lib/present.js';
+import { Project } from '../projects/project.model.js';
+import { Refund } from '../review/refund.model.js';
+import { EmailMessage } from './email.model.js';
+
+const TEMPLATE = fileURLToPath(new URL('../../views/email/payment.ejs', import.meta.url));
+const TEMPLATE_VERSION = 1;
+const SEAL = 'email.content';
+
+/** Changes that send an email. Everything else shows on the payment page only, to save the daily quota. */
+const PURPOSE_OF = Object.freeze({
+  verified: 'verified',
+  correction_required: 'correction',
+  rejected: 'rejected',
+  partially_refunded: 'refund',
+  refunded: 'refund',
+  reversed: 'reversed',
+});
+
+/** Is this email still true? An email that waited for quota may have been overtaken by a later decision. */
+export function isStillTrue(email, payment) {
+  switch (email.purpose) {
+    case 'verified':
+      return ['verified', 'refund_pending', 'disputed'].includes(payment.state);
+    case 'refund':
+      return payment.state !== 'reversed';
+    case 'correction':
+    case 'rejected':
+      return payment.version === email.stateVersion;
+    default:
+      return payment.state === 'reversed';
+  }
+}
+
+function describe(purpose, { payment, project, refund, totalRefunded }) {
+  const amount = formatMoney(payment.amountMinor, payment.currency);
+  const order = `${project.name} order ${payment.orderId}`;
+  switch (purpose) {
+    case 'verified':
+      return { subject: `Payment verified: ${order}`, status: 'Payment verified', tone: '#18794E', intro: `We received your payment of ${amount}. You do not need to do anything else.` };
+    case 'correction':
+      return { subject: `Action needed: ${order}`, status: 'Correction needed', tone: '#855800', intro: 'We could not confirm your payment from the proof you sent. Open your payment page to send another one. Do not pay again.', note: payment.customerMessage, button: 'Send another proof' };
+    case 'rejected':
+      return { subject: `Proof not accepted: ${order}`, status: 'Proof rejected', tone: '#B42318', intro: 'We could not match your proof to a payment we received. If you did pay, contact support and do not pay again.', note: payment.customerMessage };
+    case 'refund': {
+      const sent = formatMoney(refund.amountMinor, refund.currency);
+      const partial = totalRefunded < payment.amountMinor;
+      return {
+        subject: `Refund sent: ${order}`, status: partial ? 'Partly refunded' : 'Refunded', tone: '#2457A7',
+        intro: `We sent a refund of ${sent} to the account you paid from. Your bank may need time to show it.`,
+        rows: [['This refund', sent], ...(totalRefunded === refund.amountMinor ? [] : [['Refunded in total', formatMoney(totalRefunded, payment.currency)]])],
+      };
+    }
+    default:
+      return { subject: `Payment reversed: ${order}`, status: 'Payment reversed', tone: '#B42318', intro: `Your payment of ${amount} was reversed and no longer counts for this order. Contact support if you did not expect this.` };
+  }
+}
+
+/** Build the subject, HTML and plain text of one email. */
+export async function renderEmail(purpose, facts) {
+  const { payment, project, url, at } = facts;
+  const { subject, status, tone, intro, note = null, button = 'View payment', rows = [] } = describe(purpose, facts);
+  const view = {
+    subject, status, tone, intro, note, button, url,
+    rows: [['Amount', formatMoney(payment.amountMinor, payment.currency)], ...rows, ['For', payment.description], ['Order', payment.orderId], ['Payment ID', payment.publicId], ['Updated', formatDate(at)]],
+    support: project.supportEmail,
+    projectName: project.name,
+  };
+  const text = [
+    status, '', intro, ...(note ? ['', `Message from our reviewer: ${note}`] : []), '',
+    ...view.rows.map(([label, value]) => `${label}: ${value}`), '',
+    `${button}: ${url}`, '',
+    view.support ? `Need help? Write to ${view.support}` : `Need help? Contact ${project.name}.`,
+    'HelloPay never asks for your password, PIN or one-time code.',
+  ].join('\n');
+  return { subject, html: await ejs.renderFile(TEMPLATE, view, { cache: true }), text };
+}
+
+/** Queue the email for a payment change. Pass the session that stores the change, so neither exists alone. */
+export async function enqueueEmail(payment, event, url, session) {
+  const purpose = PURPOSE_OF[payment.state];
+  if (!purpose) {
+    return;
+  }
+  const project = await Project.findById(payment.projectId, { name: 1, supportEmail: 1 }).session(session ?? null);
+  const refunds = purpose === 'refund' ? await Refund.find({ paymentId: payment._id, state: 'sent' }).sort({ closedAt: 1 }).session(session ?? null).lean() : [];
+  const content = await renderEmail(purpose, {
+    payment, project, url, at: event.createdAt,
+    refund: refunds.at(-1),
+    totalRefunded: refunds.reduce((total, refund) => total + refund.amountMinor, 0),
+  });
+  await EmailMessage.create(
+    [{
+      eventId: event.eventId, purpose, templateVersion: TEMPLATE_VERSION,
+      paymentId: payment._id, projectId: payment.projectId, publicId: payment.publicId, stateVersion: payment.version,
+      to: payment.customer.email, subject: content.subject,
+      contentSealed: encrypt(JSON.stringify({ ...content, replyTo: project.supportEmail }), SEAL),
+    }],
+    { session },
+  );
+}
+
+export const openEmail = (email) => JSON.parse(decrypt(email.contentSealed, SEAL));

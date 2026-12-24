@@ -10,6 +10,9 @@ import { processNext } from '../../src/modules/ocr/ocr.service.js';
 import { createEngine } from '../../src/modules/ocr/engine.js';
 import { receiptFile } from '../helpers/receipts.js';
 import { approvePayment } from '../../src/modules/review/review.service.js';
+import { EmailMessage } from '../../src/modules/email/email.model.js';
+import { sendNextEmail } from '../../src/modules/email/email.service.js';
+import { createMockProvider } from '../../src/modules/email/mock-provider.js';
 import { Payment } from '../../src/modules/payments/payment.model.js';
 import { totpCode } from '../../src/modules/auth/totp.js';
 
@@ -63,23 +66,36 @@ const test = base.extend({
       }
       const { version } = await Payment.findById(settled.payment._id);
       await approvePayment({ paymentId: settled.payment._id, version, creditId: credits[1]._id, reason: 'Fictional receipt has a fixed date', codeConfirmed: true }, actor);
+      await sendNextEmail(createMockProvider());
+      const sent = await EmailMessage.findOne();
+      // A second row in the state that offers another try.
+      const copy = sent.toObject();
+      delete copy._id;
+      const failed = await EmailMessage.create({ ...copy, eventId: 'fictional', state: 'failed', errorCode: 'OUTCOME_UNKNOWN' });
       const context = await browser.newContext({ baseURL: server.url });
       await signIn(await context.newPage(), ['super_admin', 'finance_admin', 'payment_admin']);
-      await use({ context, paths: { project: `/admin/projects/${reviewed.project._id}`, payment: `/admin/payments/${reviewed.payment.publicId}`, verified: `/admin/payments/${settled.payment.publicId}`, remove: `/admin/limits/maribank/transactions/${credits[0]._id}/remove` } });
+      await use({ context, paths: { email: `/admin/emails/${failed._id}`, 'email-preview': `/admin/emails/${sent._id}/preview`, project: `/admin/projects/${reviewed.project._id}`, payment: `/admin/payments/${reviewed.payment.publicId}`, verified: `/admin/payments/${settled.payment.publicId}`, remove: `/admin/limits/maribank/transactions/${credits[0]._id}/remove` } });
       await context.close();
     },
     { scope: 'worker' },
   ],
 });
 
-const PATHS = ['/admin', '/admin/payments', 'payment', 'verified', 'remove', '/admin/review', '/admin/limits', '/admin/limits/maribank', '/admin/methods', '/admin/methods/cimb', '/admin/projects', '/admin/projects/new', 'project', '/admin/updates', '/admin/audit', '/admin/confirm'];
+const PATHS = ['/admin', '/admin/payments', 'payment', 'verified', 'remove', '/admin/review', '/admin/limits', '/admin/limits/maribank', '/admin/methods', '/admin/methods/cimb', '/admin/projects', '/admin/projects/new', 'project', '/admin/updates', '/admin/emails', 'email', 'email-preview', '/admin/audit', '/admin/confirm'];
 for (const width of [320, 768, 1440]) {
   for (const path of PATHS) {
     test(`admin page ${path} at ${width}px`, async ({ admin }) => {
-      const page = await admin.context.newPage();
+      let page = await admin.context.newPage();
       await page.setViewportSize({ width, height: 900 });
       const response = await page.goto(admin.paths[path] ?? path);
       expect(response.status()).toBe(200);
+      if (path === 'email-preview') {
+        const html = await response.text(); // the real page blocks all scripts, including the checker
+        await page.close();
+        page = await admin.context.newPage();
+        await page.setViewportSize({ width, height: 900 });
+        await page.setContent(html);
+      }
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       if (path === 'payment') {
         await expect(page.getByText('0012 3456 78901')).toHaveCount(4); // typed, found by the checks, in the text read, and on the bank credit
@@ -89,7 +105,7 @@ for (const width of [320, 768, 1440]) {
       }
       await expectNoOverflow(page);
       await expectAccessible(page);
-      if (process.env.CAPTURE && width === 1440 && ['/admin/payments', '/admin/methods', '/admin/limits/maribank', 'project', 'payment', 'verified', '/admin/review', '/admin/updates'].includes(path)) {
+      if (process.env.CAPTURE && width === 1440 && ['/admin/payments', '/admin/methods', '/admin/limits/maribank', 'project', 'payment', 'verified', '/admin/review', '/admin/updates', '/admin/emails', 'email-preview'].includes(path)) {
         await page.screenshot({ path: `docs/screenshots/admin-${path.split('/').at(-1)}.png`, fullPage: true });
       }
       await page.close();
@@ -101,5 +117,5 @@ test('sign-in and setup pages are accessible, and the menu shows only what the r
   await page.goto('/admin/login');
   await expectAccessible(page);
   await signIn(page, 'payment_admin', () => expectAccessible(page));
-  await expect(page.getByRole('navigation', { name: 'Admin' }).getByRole('link')).toHaveText(['Overview', 'Payments', 'Verification queue', 'Bank limits', 'Project updates']);
+  await expect(page.getByRole('navigation', { name: 'Admin' }).getByRole('link')).toHaveText(['Overview', 'Payments', 'Verification queue', 'Bank limits', 'Project updates', 'Emails']);
 });

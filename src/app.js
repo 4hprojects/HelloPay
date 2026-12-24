@@ -5,11 +5,13 @@ import mongoose from 'mongoose';
 import { config } from './config/index.js';
 import { AppError, notFound } from './lib/errors.js';
 import { logger } from './lib/logger.js';
+import * as emailDisplay from './lib/email-display.js';
 import * as present from './lib/present.js';
 import { createLimiters } from './middleware/rate-limit.js';
 import { correlationId, noStore, requestLog, securityHeaders } from './middleware/security.js';
 import { createAdminRouter } from './modules/auth/admin.routes.js';
 import { createCheckoutRouter } from './modules/checkout/checkout.routes.js';
+import { createEmailReportRouter } from './modules/email/email.reports.js';
 import { createApiRouter } from './modules/payments/api.routes.js';
 
 const local = (path) => fileURLToPath(new URL(path, import.meta.url));
@@ -40,7 +42,7 @@ export function createApp({ redis = null } = {}) {
   app.engine('ejs', ejs.renderFile);
   app.set('view engine', 'ejs');
   app.set('views', local('./views'));
-  app.locals = Object.assign(app.locals, present, { environment: config.environment, user: null });
+  app.locals = Object.assign(app.locals, present, emailDisplay, { environment: config.environment, user: null });
 
   app.use(correlationId, requestLog, securityHeaders);
   app.use('/assets', express.static(local('./public'), { index: false, maxAge: '1h' }));
@@ -59,6 +61,7 @@ export function createApp({ redis = null } = {}) {
 
   app.use('/api/v1', noStore, createApiRouter(limiters));
   app.use('/checkout/:token', createCheckoutRouter(limiters));
+  app.use('/webhooks', noStore, createEmailReportRouter(limiters));
   app.use('/admin', createAdminRouter(limiters));
   app.get('/', (_req, res) => {
     res.render('home', { title: 'HelloPay' });

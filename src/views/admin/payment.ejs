@@ -57,4 +57,11 @@ const severityLabel = { low: 'Note', medium: 'Check', high: 'Difference', critic
 </section>
 <% } } %>
 <%- include('../partials/decisions') %>
+<% if (emails.length) { %><section class="stack">
+  <h2>Emails to the customer</h2>
+  <div class="table-scroll" role="region" aria-label="Emails to the customer" tabindex="0"><table>
+    <thead><tr><th scope="col">Email</th><th scope="col">Result</th><th scope="col">Created</th></tr></thead>
+    <tbody><% for (const email of emails) { %><tr><td><a href="/admin/emails/<%= email._id %>"><%= email.subject %></a></td><td><span class="label tone-<%= EMAIL_DISPLAY[email.state].tone %>"><%= EMAIL_DISPLAY[email.state].label %></span><% if (email.errorCode) { %><br><span class="muted small"><%= emailProblem(email.errorCode) %></span><% } %></td><td><%= formatDate(email.createdAt) %></td></tr><% } %></tbody>
+  </table></div>
+</section><% } %>
 <%- include('../partials/admin-end') %>

@@ -1,6 +1,6 @@
 # Phased implementation plan
 
-Status (24 December 2026): HP-00 complete. Owner approved HP-01 to HP-08, local and sandbox only. HP-09 onward needs a further owner go-ahead. Proposed eight-week part-time schedule is illustrative, not a deadline. Each phase requires tests and evidence before next dependent phase.
+Status (24 December 2026): HP-00 complete. Owner approved HP-01 to HP-09, local and sandbox only. HP-10 onward needs a further owner go-ahead. Proposed eight-week part-time schedule is illustrative, not a deadline. Each phase requires tests and evidence before next dependent phase.
 
 | Phase | Scope | Dependencies | Gate |
 |---|---|---|---|
@@ -35,7 +35,8 @@ Per phase: record status, branch/commit, evidence paths, implementation decision
 | HP-06 | Built and tested locally on fictional receipts. Real layouts are open | tests/unit/validation.test.js, tests/integration/validation.test.js, tests/fixtures/receipts/fields.json, screenshots/admin-payment.png |
 | HP-07 | Built and tested locally with hand-typed bank entries. Statement import, disputes and reversals are open | tests/integration/review.test.js, screenshots/admin-review.png, admin-payment.png, admin-verified.png |
 | HP-08 | Built and tested locally with a demo receiver. No real project is connected | tests/integration/webhooks.test.js, tests/unit/webhook-rules.test.js, examples/receiver/, screenshots/admin-updates.png |
-| HP-09 onward | Not started, needs owner go-ahead | |
+| HP-09 | Complete locally with a pretend sender | tests/integration/email.test.js, EMAIL_QUOTA_MANAGER.md |
+| HP-10 onward | Not started, needs owner go-ahead | |
 
 Decisions made while building:
 - The `created` state is not stored. A payment starts as `awaiting_payment`, matching the API example.
@@ -64,6 +65,19 @@ Decisions made while building:
 - Any answer other than 2xx, 408, 425, 429 or 5xx counts as a refusal and waits for an admin.
 - The signature header holds two values for 24 hours after a secret is replaced. The event ID header is not signed, so receivers use the ID in the body.
 - Super Admin and Payment Admin may send updates again. Only Super Admin may change an address or secret.
+- Emails run from MongoDB with leases, like receipts and project updates, not BullMQ.
+- Usage lives in one `email_usage` row per account instead of `email_usage_periods`. The provider's report names the period, so HelloPay never guesses a reset time.
+- All emails have the same priority and go out oldest first. The optional "proof received" email is not built, because it would use up the quota.
+- Super Admin and Payment Admin may see emails and send a failed one again. The customer's private link is hidden from them.
+
+Known issues in HP-09:
+- No real email has been sent. The Resend behaviour comes from its documentation, not from a test account.
+- Received emails also count toward the Resend quota, so mail to the domain can use it up.
+- `GET /usage` needs a full-access API key, which can also change the account. Keep it only on the server.
+- Payments decided before HP-09 get no email.
+- Bounced addresses are shown but nobody is alerted. Alerts are HP-10.
+- A payment can change in the second after the last check, so a customer may rarely get an outdated email.
+- A restored backup still holds waiting emails. Do not start the notification worker there once real sending exists.
 
 Known issues in HP-08:
 - If the notification worker is stopped, updates wait and nothing alerts anyone. The overview shows it after 5 minutes. Monitoring is HP-10.
@@ -76,7 +90,6 @@ Known issues in HP-07:
 - Approval trusts the person who typed the bank entry. With one person, nobody else checks it.
 - Money of the wrong amount cannot verify a payment. Record it, return it from the bank app, and record the money out.
 - Disputes and reversals have states but no screens yet. They must exist before PayPal or live use (T32).
-- Email records are not created on approval yet (HP-09). `payment_events` keeps every change for them.
 
 Known issues in HP-06:
 - Measured on ten fictional receipts, 60 fields: 58 exact, 1 left empty, 1 wrong (`IB` read as `1B`, marked unsure). This says nothing yet about real GCash, Maya, MariBank or CIMB receipts.
@@ -92,6 +105,6 @@ Known issues in HP-05:
 
 Known issues in HP-04:
 - Many abandoned checkouts can fill a bank until the next check. Checking more often frees the room.
-- Usage alerts are labels on admin pages. Sending them needs HP-09. Daily counts belong with reporting in HP-10.
+- Usage alerts are labels on admin pages. Sending them needs HP-10. Daily counts belong with reporting in HP-10.
 
-Rollback: these phases have no deployed data. Return to an earlier commit and use a new database. The only migration is in HP-07: startup replaces one index on bank_reconciliations, and can run again safely. HP-04 only adds collections: receiving_accounts, bank_usage_periods, checkout reservations, bank transactions and bank reconciliations. HP-05 adds ocr_jobs and ocr_results. HP-06 adds proof_checks, filled for older proofs when the worker starts. HP-07 adds transaction_allocations and refunds. HP-08 adds webhook_deliveries and a webhook field on projects; code from before HP-08 ignores both and sends no updates. Code from before HP-07 would count removed bank entries again, so do not go back once an entry was removed. Code from before HP-05 cannot open encrypted proof images, so keep HP-05 or later once new proofs exist.
+Rollback: these phases have no deployed data. Return to an earlier commit and use a new database. The only migration is in HP-07: startup replaces one index on bank_reconciliations, and can run again safely. HP-04 only adds collections: receiving_accounts, bank_usage_periods, checkout reservations, bank transactions and bank reconciliations. HP-05 adds ocr_jobs and ocr_results. HP-06 adds proof_checks, filled for older proofs when the worker starts. HP-07 adds transaction_allocations and refunds. HP-09 adds email_outbox, email_usage, email_events and mock_provider_emails; earlier code ignores them and sends no email. HP-08 adds webhook_deliveries and a webhook field on projects; code from before HP-08 ignores both and sends no updates. Code from before HP-07 would count removed bank entries again, so do not go back once an entry was removed. Code from before HP-05 cannot open encrypted proof images, so keep HP-05 or later once new proofs exist.

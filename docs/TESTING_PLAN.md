@@ -44,7 +44,7 @@ Release: all critical tests pass, no unresolved critical security/financial inte
 
 ## Results
 
-Run on 2026-12-24, Node 22.23.1, local sandbox, synthetic data: `npm test` 175 passed, `npm run test:e2e` 64 passed (16 more are screenshot captures, skipped by default). Cases not listed have not been run.
+Run on 2026-12-24, Node 22.23.1, local sandbox, synthetic data: `npm test` 193 passed, `npm run test:e2e` 73 passed (16 more are screenshot captures, skipped by default). Cases not listed have not been run.
 
 | ID | Result | Evidence |
 |---|---|---|
@@ -56,13 +56,14 @@ Run on 2026-12-24, Node 22.23.1, local sandbox, synthetic data: `npm test` 175 p
 | T09 | Pass | tests/integration/capacity.test.js, validation.test.js |
 | T10 | Pass | tests/integration/review.test.js |
 | T11, T12, T13, T14 | Pass | tests/integration/capacity.test.js, review.test.js |
-| T15 | Partial: late proof and late money can be reviewed and approved. Sent alerts are HP-09 | tests/integration/checkout.test.js, capacity.test.js, review.test.js |
+| T15 | Partial: late proof and late money can be reviewed and approved. Sent alerts are HP-10 | tests/integration/checkout.test.js, capacity.test.js, review.test.js |
 | T16, T17, T18 | Pass | tests/integration/capacity.test.js |
+| T19, T20, T21, T22, T23 | Pass with a pretend sender that follows the Resend documentation | tests/integration/email.test.js |
 | T24, T25, T26 | Pass with the reference receiver | tests/integration/webhooks.test.js, tests/unit/webhook-rules.test.js |
 | T27 | Pass | tests/integration/checkout.test.js |
 | T28 | Pass | tests/unit/payment-rules.test.js, webhook-rules.test.js |
 | T29 | Pass: page access denied and audited. Decisions and refunds denied to other roles | tests/integration/auth.test.js, review.test.js |
-| T30 | Partial: database and proof images restored and matched, receipt jobs and project updates recover. Email jobs are HP-09 | scripts/rehearse-restore.sh, tests/integration/ocr.test.js, webhooks.test.js |
+| T30 | Partial: database and proof images restored and matched, receipt jobs, project updates and emails recover | scripts/rehearse-restore.sh, tests/integration/ocr.test.js, webhooks.test.js, email.test.js |
 | T31 | Partial: late money handled, wrong amounts never verify and stay recorded. Combined credits are not supported | tests/integration/review.test.js |
 | T33 | Pass | tests/integration/checkout.test.js |
 | T34 | Pass by automated checks. No screen reader or real phone tested | tests/e2e/checkout.spec.js |

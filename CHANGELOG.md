@@ -1,5 +1,15 @@
 # Changelog
 
+## HP-09 — 2026-12-24
+- Customers now get an email when a payment is verified, needs a correction, is rejected, is refunded or is reversed. Each email is stored in the same transaction as the payment change.
+- Emails go to a pretend sender. No email leaves the machine, `RESEND_API_KEY` is never read, and startup refuses any other sender.
+- Sending stops at 100 a day and 3,000 a month for the whole account, including other projects. The rest wait in the database until the reset. Without clear usage numbers nothing is sent.
+- A lost answer or a stopped worker does not send an email twice. Emails that are no longer true are kept back.
+- Added signed delivery reports, so accepted, delivered and bounced are shown apart.
+- Added the Emails page with usage, reset times, paused reasons, previews and a button to send a failed email again.
+- Not built: real sending, the optional "proof received" email, and alerts.
+- Verified locally on Node 22: lint clean, 193 unit and integration tests and 73 browser tests passed, live walkthrough and restore rehearsal passed.
+
 ## HP-08 — 2026-12-24
 - Projects now receive signed payment updates. Each update is stored in the same transaction as the payment change, so neither exists without the other.
 - Added a notification worker (`npm run notifier`). It sends updates, tries again for about 21 hours, and closes checkouts whose time has passed.

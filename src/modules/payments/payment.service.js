@@ -3,6 +3,7 @@ import { config } from '../../config/index.js';
 import { decrypt, encrypt, randomToken, sha256 } from '../../lib/crypto.js';
 import { withTransaction } from '../../lib/database.js';
 import { AppError, isDuplicateKey, notFound } from '../../lib/errors.js';
+import { enqueueEmail } from '../email/email.outbox.js';
 import { enqueueEvent } from '../webhooks/outbox.js';
 import { TransactionAllocation } from './allocation.model.js';
 import { Payment, PaymentEvent } from './payment.model.js';
@@ -18,7 +19,7 @@ const newPublicId = () =>
 export const checkoutUrl = (payment) =>
   `${config.baseUrl}/checkout/${decrypt(payment.tokenSealed, TOKEN_PURPOSE)}`;
 
-/** Append the event and queue the project update. `announce: false` is for changes that return to an announced state. */
+/** Append the event, and queue the project update and the customer's email. `announce: false` is for changes that return to an announced state. */
 async function recordEvent(payment, fromState, actor, reason, session, announce = true) {
   const [event] = await PaymentEvent.create(
     [
@@ -38,6 +39,7 @@ async function recordEvent(payment, fromState, actor, reason, session, announce 
   );
   if (announce) {
     await enqueueEvent(payment, event, session);
+    await enqueueEmail(payment, event, checkoutUrl(payment), session);
   }
 }
 
