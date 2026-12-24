@@ -6,7 +6,7 @@
 </div>
 <section class="narrow">
   <dl class="facts">
-    <div><dt>Payment</dt><dd class="mono"><a href="/admin/payments/<%= email.publicId %>"><%= email.publicId %></a></dd></div>
+    <% if (email.publicId) { %><div><dt>Payment</dt><dd class="mono"><a href="/admin/payments/<%= email.publicId %>"><%= email.publicId %></a></dd></div><% } %>
     <div><dt>To</dt><dd><%= maskEmail(email.to) %></dd></div>
     <div><dt>Created</dt><dd><%= formatDate(email.createdAt) %></dd></div>
     <div><dt>Last try</dt><dd><%= formatDate(email.lastAttemptAt) %></dd></div>
@@ -20,7 +20,7 @@
 </form><% } %>
 <section class="stack">
   <h2>Text</h2>
-  <p class="muted">The customer's private link is hidden here. <a href="/admin/emails/<%= email._id %>/preview">Open the designed version</a></p>
+  <p class="muted"><% if (email.publicId) { %>The customer's private link is hidden here. <% } %><a href="/admin/emails/<%= email._id %>/preview">Open the designed version</a></p>
   <pre class="panel email-text"><%= text %></pre>
 </section>
 <%- include('../partials/admin-end') %>

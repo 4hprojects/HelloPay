@@ -6,6 +6,7 @@ import { withTransaction } from '../../lib/database.js';
 import { AppError, notFound } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { parseDestination, safePost } from '../../lib/safe-post.js';
+import { outboundHeld } from '../monitoring/hold.js';
 import { writeAudit } from '../audit/audit.js';
 import { Project } from '../projects/project.model.js';
 import { requireReason } from '../projects/project.service.js';
@@ -84,12 +85,16 @@ function signedHeaders(webhook, delivery, now) {
 }
 
 /** Take the next due delivery, leaving out projects that are being sent to right now. */
-export const claimDelivery = (busyProjects = [], now = new Date()) =>
-  WebhookDelivery.findOneAndUpdate(
+export async function claimDelivery(busyProjects = [], now = new Date()) {
+  if (await outboundHeld()) {
+    return null;
+  }
+  return WebhookDelivery.findOneAndUpdate(
     { environment: config.environment, state: { $in: ['queued', 'running'] }, dueAt: { $lte: now }, projectId: { $nin: busyProjects } },
     { $set: { state: 'running', lease: randomUUID(), dueAt: new Date(now.getTime() + LEASE_MS), lastAttemptAt: now }, $inc: { attempts: 1 } },
     { sort: { dueAt: 1, _id: 1 }, returnDocument: 'after' },
   );
+}
 
 // Answers that may change without anyone fixing anything.
 const isTemporary = (status) => status >= 500 || [408, 425, 429].includes(status);

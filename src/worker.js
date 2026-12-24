@@ -4,6 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { config } from './config/index.js';
 import { connectDatabase, disconnectDatabase } from './lib/database.js';
 import { logger } from './lib/logger.js';
+import { startHeartbeat } from './modules/monitoring/monitor.service.js';
 import { createEngine } from './modules/ocr/engine.js';
 import { checkMissing, enqueueMissing, processNext } from './modules/ocr/ocr.service.js';
 
@@ -18,6 +19,7 @@ process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
 
 await connectDatabase(config.mongoUri);
+await startHeartbeat('receipts');
 const engine = createEngine();
 logger.info('receipt worker started', { environment: config.environment, queued: await enqueueMissing(), checked: await checkMissing() });
 while (!stopping.signal.aborted) {

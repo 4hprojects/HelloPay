@@ -2,9 +2,11 @@ import mongoose from 'mongoose';
 import { config } from '../../config/index.js';
 
 export const EMAIL_STATES = Object.freeze(['queued', 'waiting_quota', 'sending', 'accepted', 'delivered', 'bounced', 'failed', 'suppressed']);
-export const PURPOSES = Object.freeze(['verified', 'correction', 'rejected', 'refund', 'reversed']);
+export const PURPOSES = Object.freeze(['verified', 'correction', 'rejected', 'refund', 'reversed', 'alert']);
 
 const fixed = (type, extra = {}) => ({ type, required: true, immutable: true, ...extra });
+
+const ofPayment = (type) => ({ type, immutable: true, default: null, required() { return this.purpose !== 'alert'; } });
 
 // One row per payment change and recipient, stored in the same transaction as the change.
 const emailSchema = new mongoose.Schema(
@@ -13,10 +15,11 @@ const emailSchema = new mongoose.Schema(
     eventId: fixed(String),
     purpose: fixed(String, { enum: PURPOSES }),
     templateVersion: fixed(Number),
-    paymentId: fixed(mongoose.ObjectId),
-    projectId: fixed(mongoose.ObjectId),
-    publicId: fixed(String),
-    stateVersion: fixed(Number),
+    paymentId: ofPayment(mongoose.ObjectId),
+    projectId: ofPayment(mongoose.ObjectId),
+    publicId: ofPayment(String),
+    stateVersion: ofPayment(Number),
+    alertIds: { type: [mongoose.ObjectId], immutable: true, default: undefined }, // alerts to staff only
     to: fixed(String),
     subject: fixed(String),
     contentSealed: fixed(String), // encrypted: the text holds the customer's private checkout link

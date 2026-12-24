@@ -1,13 +1,19 @@
 // Writes the customer's email for a payment change. See docs/EMAIL_QUOTA_MANAGER.md.
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import ejs from 'ejs';
+import { config } from '../../config/index.js';
 import { decrypt, encrypt } from '../../lib/crypto.js';
+import { logger } from '../../lib/logger.js';
 import { formatDate, formatMoney } from '../../lib/present.js';
+import { User } from '../auth/user.model.js';
 import { Project } from '../projects/project.model.js';
 import { Refund } from '../review/refund.model.js';
 import { EmailMessage } from './email.model.js';
 
 const TEMPLATE = fileURLToPath(new URL('../../views/email/payment.ejs', import.meta.url));
+const ALERT_TEMPLATE = fileURLToPath(new URL('../../views/email/alert.ejs', import.meta.url));
+export const ALERTS_PER_DAY = 10; // customers need the rest of the daily quota
 const TEMPLATE_VERSION = 1;
 const SEAL = 'email.content';
 
@@ -105,3 +111,22 @@ export async function enqueueEmail(payment, event, url, session) {
 }
 
 export const openEmail = (email) => JSON.parse(decrypt(email.contentSealed, SEAL));
+
+/** Tell every Super Admin about new alerts in one email each. */
+export async function queueAlertEmail(alerts, now, session) {
+  const admins = await User.find({ environment: config.environment, disabledAt: null, 'mfa.enabledAt': { $ne: null }, 'roles.role': 'super_admin' }).select('email').session(session).lean();
+  const recent = await EmailMessage.countDocuments({ environment: config.environment, purpose: 'alert', createdAt: { $gt: new Date(now - 86_400_000) } }).session(session);
+  if (admins.length === 0 || recent + admins.length > ALERTS_PER_DAY) {
+    logger.warn('alert not emailed', { reason: admins.length === 0 ? 'NO_ADMIN' : 'DAILY_ALERT_LIMIT', alerts: alerts.map((alert) => alert.key) });
+    return;
+  }
+  const subject = alerts.length === 1 ? `HelloPay alert: ${alerts[0].title}` : `HelloPay: ${alerts.length} new alerts`;
+  const url = `${config.baseUrl}/admin/health`;
+  const html = await ejs.renderFile(ALERT_TEMPLATE, { subject, alerts, url }, { cache: true });
+  const text = [...alerts.flatMap(({ title, detail }) => [title, detail, '']), `Open System health: ${url}`].join('\n');
+  const eventId = `alert-${randomUUID()}`;
+  await EmailMessage.create(
+    admins.map(({ email }) => ({ eventId, purpose: 'alert', templateVersion: TEMPLATE_VERSION, alertIds: alerts.map((alert) => alert._id), to: email, subject, contentSealed: encrypt(JSON.stringify({ subject, html, text, replyTo: null }), SEAL) })),
+    { session, ordered: true },
+  );
+}

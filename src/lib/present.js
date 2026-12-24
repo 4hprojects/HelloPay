@@ -26,6 +26,9 @@ export function formatMoney(amountMinor, currency) {
   return `${currency} ${whole}.${digits.slice(-2)}`;
 }
 
+/** The same for a result that can be below zero, such as sales after refunds. */
+export const signedMoney = (amountMinor, currency) => `${amountMinor < 0 ? '-' : ''}${formatMoney(Math.abs(amountMinor), currency)}`;
+
 const dateTime = new Intl.DateTimeFormat('en-PH', {
   dateStyle: 'medium',
   timeStyle: 'short',

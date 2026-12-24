@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><%= subject %></title>
+</head>
+<body style="margin:0;padding:24px 12px;background:#F7F5ED;color:#192B25;font-family:'IBM Plex Sans',Arial,sans-serif;font-size:16px;line-height:1.5">
+<main style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #DADFD8;border-radius:6px;padding:24px">
+<h1 style="margin:0 0 16px;font-family:Manrope,Arial,sans-serif;font-size:22px;line-height:1.25;color:#173F35">HelloPay needs attention</h1>
+<% for (const alert of alerts) { %><p style="margin:0 0 16px"><strong><%= alert.title %></strong><br><%= alert.detail %></p>
+<% } %><p style="margin:0"><a href="<%= url %>" style="display:inline-block;background:#173F35;color:#FFFFFF;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:6px">Open System health</a></p>
+</main>
+</body>
+</html>

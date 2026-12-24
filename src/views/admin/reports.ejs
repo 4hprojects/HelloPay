@@ -1,0 +1,50 @@
+<%
+  const money = (list) => list.length ? list.map((item) => `${item.count} for ${formatMoney(item.total, item._id)}`).join(', ') : 'None';
+%>
+<%- include('../partials/admin-start', { title, section: '/admin/reports' }) %>
+<h1>Reports</h1>
+<form class="stack" method="get" action="/admin/reports">
+  <%- include('../partials/form-error', { error }) %>
+  <div class="filters">
+    <div class="field"><label for="from">First day</label><input id="from" name="from" type="date" value="<%= filters.from %>" required></div>
+    <div class="field"><label for="to">Last day</label><input id="to" name="to" type="date" value="<%= filters.to %>" required></div>
+    <% for (const [name, label, all, list] of [
+      ['project', 'Project', 'All projects', filters.projects.map((project) => [String(project._id), project.name])],
+      ['provider', 'Bank', 'All banks', providers],
+      ['currency', 'Currency', 'All', currencies.map((item) => [item, item])],
+      ['status', 'Status', 'All', states.map((item) => [item, STATE_DISPLAY[item].label === 'Under review' ? `Under review (${item.replaceAll('_', ' ')})` : STATE_DISPLAY[item].label])],
+    ]) { %><div class="field"><label for="<%= name %>"><%= label %></label><select id="<%= name %>" name="<%= name %>"><option value=""><%= all %></option><% for (const [value, text] of list) { %><option value="<%= value %>" <%= value === filters[name] ? 'selected' : '' %>><%= text %></option><% } %></select></div><% } %>
+  </div>
+  <p class="muted small">Days are in Manila time. The status filter changes only created payments and the payments file.</p>
+  <div><button class="hp-button hp-button-primary" type="submit">Show</button></div>
+</form>
+<section class="stack">
+  <h2>Verified sales</h2>
+  <div class="table-scroll" role="region" aria-label="Verified sales" tabindex="0"><% if (!report.rows.length) { %><p class="empty">No verified sales or refunds in these days.</p><% } else { %><table>
+    <thead><tr><th scope="col">Project</th><th scope="col">Received by</th><th scope="col" class="num">Payments</th><th scope="col" class="num">Verified</th><th scope="col" class="num">Refunds sent</th><th scope="col" class="num">After refunds</th></tr></thead>
+    <tbody><% for (const row of report.rows) { %><tr><td><%= row.project %></td><td><%= row.bank %></td><td class="num"><%= row.count %></td><td class="num"><%= formatMoney(row.verifiedMinor, row.currency) %></td><td class="num"><%= formatMoney(row.refundedMinor, row.currency) %></td><td class="num"><%= signedMoney(row.verifiedMinor - row.refundedMinor, row.currency) %></td></tr><% } %></tbody>
+    <tfoot><% for (const total of report.totals) { %><tr><th scope="row" colspan="2">Total <%= total.currency %></th><td class="num"><%= total.count %></td><td class="num"><%= formatMoney(total.verifiedMinor, total.currency) %></td><td class="num"><%= formatMoney(total.refundedMinor, total.currency) %></td><td class="num"><%= signedMoney(total.verifiedMinor - total.refundedMinor, total.currency) %></td></tr><% } %></tfoot></table><% } %></div>
+  <p class="muted small">Sales count on the day they were verified, refunds on the day they were confirmed. Bank and provider fees are not recorded. This is not an official receipt or invoice.</p>
+</section>
+<section class="stack narrow">
+  <h2>Payments</h2>
+  <dl class="facts">
+    <div><dt>Created in these days</dt><dd><%= money(report.created) %></dd></div>
+    <div><dt>Waiting now for a decision or a better proof</dt><dd><%= money(report.waiting) %></dd></div>
+    <% if (report.bank) { %><div><dt>Bank credits not explained, any day</dt><dd><%= money(report.bank.unmatched) %></dd></div><% } %>
+    <% if (report.emails) { %><div><dt>Emails from these days</dt><dd><%= report.emails.length ? report.emails.map((item) => `${item.count} ${EMAIL_DISPLAY[item._id].label.toLowerCase()}`).join(', ') : 'None' %></dd></div><% } %>
+  </dl>
+</section>
+<% if (report.bank) { %><section class="stack">
+  <h2>Money through the banks</h2>
+  <p class="muted">All recorded bank entries, also those without a payment.</p>
+  <div class="table-scroll" role="region" aria-label="Money through the banks" tabindex="0"><% if (!report.bank.days.length) { %><p class="empty">No bank entries in these days.</p><% } else { %><table>
+    <thead><tr><th scope="col">Day</th><th scope="col">Bank</th><th scope="col" class="num">Credits</th><th scope="col" class="num">Money in</th><th scope="col" class="num">Transfers out</th><th scope="col" class="num">Money out</th></tr></thead>
+    <tbody><% for (const day of report.bank.days) { %><tr><td><%= day.day %></td><td><%= day.bank %></td><td class="num"><%= day.inCount %></td><td class="num"><%= formatMoney(day.inMinor, day.currency) %></td><td class="num"><%= day.outCount %></td><td class="num"><%= formatMoney(day.outMinor, day.currency) %></td></tr><% } %></tbody></table><% } %></div>
+</section><% } else { %><p class="muted">Bank and email numbers show only for all projects together.</p><% } %>
+<section class="stack">
+  <h2>Download</h2>
+  <p class="muted">CSV files with the days and filters shown above. Each download is recorded in the audit log.</p>
+  <div class="row"><% for (const [kind, label] of [['payments', 'Payments'], ['refunds', 'Refunds'], ...(report.bank ? [['bank', 'Bank entries']] : [])]) { %><a class="hp-button hp-button-secondary" href="/admin/reports/<%= kind %>.csv?<%= query %>"><%- icon('download') %><%= label %></a><% } %></div>
+</section>
+<%- include('../partials/admin-end') %>

@@ -4,6 +4,10 @@
   <h2>Sandbox only</h2>
   <p>Live payments are off and cannot be turned on in this version. Emails go to a pretend sender and never leave this machine.</p>
 </div></div>
+<% if (alerts) { %><section class="stack">
+  <h2>Alerts</h2>
+  <% if (alerts.length) { %><%- include('../partials/alerts', { alerts }) %><% } else { %><p>No open alerts.</p><% } %>
+</section><% } %>
 <% if (waiting !== null) { %><section class="stack">
   <h2>Verification queue</h2>
   <p><% if (waiting) { %><a href="/admin/review"><%= waiting %> <%= waiting === 1 ? 'payment waits' : 'payments wait' %> for a decision</a><% } else { %>No payment waits for a decision.<% } %></p>

@@ -1,5 +1,18 @@
 # Changelog
 
+## HP-10 — 2026-12-24
+- Added health checks once a minute: workers, waiting work, bank checks and limits, unexplained credits, backups, financial records and the server itself. Problems show on the new System health page and the overview.
+- Super Admins get an email when a problem starts or gets worse, at most 10 a day, through the pretend sender.
+- Added Reports: verified sales, refunds, waiting payments and daily bank money, by project, bank, currency and Manila day. Project Admins see only their own project.
+- Added CSV files for payments, refunds and bank entries. Text that a spreadsheet would run as a formula is made harmless, customer details are left out, and each download is audited.
+- Added a check that proves the financial records agree with each other (`npm run db:check`). It also runs every 6 hours.
+- A restored copy now sends nothing and keeps every bank closed until a Super Admin has checked it.
+- The restore rehearsal also checks the financial records and the hold, and its result is recorded.
+- Backup refuses when the app uses a database that the script cannot save.
+- Added OPERATIONS.md with daily and monthly work and the restore steps.
+- Not built: outside monitoring, scheduled or off-site backups, a month-end snapshot.
+- Verified locally on Node 22: lint clean, 212 unit and integration tests and 80 browser tests passed, live walkthrough with a stopped worker and restore rehearsal passed.
+
 ## HP-09 — 2026-12-24
 - Customers now get an email when a payment is verified, needs a correction, is rejected, is refunded or is reversed. Each email is stored in the same transaction as the payment change.
 - Emails go to a pretend sender. No email leaves the machine, `RESEND_API_KEY` is never read, and startup refuses any other sender.

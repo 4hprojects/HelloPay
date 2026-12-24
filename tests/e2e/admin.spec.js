@@ -10,6 +10,8 @@ import { processNext } from '../../src/modules/ocr/ocr.service.js';
 import { createEngine } from '../../src/modules/ocr/engine.js';
 import { receiptFile } from '../helpers/receipts.js';
 import { approvePayment } from '../../src/modules/review/review.service.js';
+import { holdAfterRestore } from '../../src/modules/monitoring/hold.js';
+import { runMonitor } from '../../src/modules/monitoring/monitor.service.js';
 import { EmailMessage } from '../../src/modules/email/email.model.js';
 import { sendNextEmail } from '../../src/modules/email/email.service.js';
 import { createMockProvider } from '../../src/modules/email/mock-provider.js';
@@ -72,6 +74,7 @@ const test = base.extend({
       const copy = sent.toObject();
       delete copy._id;
       const failed = await EmailMessage.create({ ...copy, eventId: 'fictional', state: 'failed', errorCode: 'OUTCOME_UNKNOWN' });
+      await runMonitor(new Date(), { force: true });
       const context = await browser.newContext({ baseURL: server.url });
       await signIn(await context.newPage(), ['super_admin', 'finance_admin', 'payment_admin']);
       await use({ context, paths: { email: `/admin/emails/${failed._id}`, 'email-preview': `/admin/emails/${sent._id}/preview`, project: `/admin/projects/${reviewed.project._id}`, payment: `/admin/payments/${reviewed.payment.publicId}`, verified: `/admin/payments/${settled.payment.publicId}`, remove: `/admin/limits/maribank/transactions/${credits[0]._id}/remove` } });
@@ -81,7 +84,7 @@ const test = base.extend({
   ],
 });
 
-const PATHS = ['/admin', '/admin/payments', 'payment', 'verified', 'remove', '/admin/review', '/admin/limits', '/admin/limits/maribank', '/admin/methods', '/admin/methods/cimb', '/admin/projects', '/admin/projects/new', 'project', '/admin/updates', '/admin/emails', 'email', 'email-preview', '/admin/audit', '/admin/confirm'];
+const PATHS = ['/admin', '/admin/payments', 'payment', 'verified', 'remove', '/admin/review', '/admin/limits', '/admin/limits/maribank', '/admin/methods', '/admin/methods/cimb', '/admin/projects', '/admin/projects/new', 'project', '/admin/updates', '/admin/emails', 'email', 'email-preview', '/admin/reports', '/admin/health', '/admin/audit', '/admin/confirm'];
 for (const width of [320, 768, 1440]) {
   for (const path of PATHS) {
     test(`admin page ${path} at ${width}px`, async ({ admin }) => {
@@ -105,7 +108,7 @@ for (const width of [320, 768, 1440]) {
       }
       await expectNoOverflow(page);
       await expectAccessible(page);
-      if (process.env.CAPTURE && width === 1440 && ['/admin/payments', '/admin/methods', '/admin/limits/maribank', 'project', 'payment', 'verified', '/admin/review', '/admin/updates', '/admin/emails', 'email-preview'].includes(path)) {
+      if (process.env.CAPTURE && width === 1440 && ['/admin/payments', '/admin/methods', '/admin/limits/maribank', 'project', 'payment', 'verified', '/admin/review', '/admin/updates', '/admin/emails', 'email-preview', '/admin/reports', '/admin/health'].includes(path)) {
         await page.screenshot({ path: `docs/screenshots/admin-${path.split('/').at(-1)}.png`, fullPage: true });
       }
       await page.close();
@@ -117,5 +120,16 @@ test('sign-in and setup pages are accessible, and the menu shows only what the r
   await page.goto('/admin/login');
   await expectAccessible(page);
   await signIn(page, 'payment_admin', () => expectAccessible(page));
-  await expect(page.getByRole('navigation', { name: 'Admin' }).getByRole('link')).toHaveText(['Overview', 'Payments', 'Verification queue', 'Bank limits', 'Project updates', 'Emails']);
+  await expect(page.getByRole('navigation', { name: 'Admin' }).getByRole('link')).toHaveText(['Overview', 'Payments', 'Verification queue', 'Bank limits', 'Project updates', 'Emails', 'Reports', 'System health']);
+});
+
+test('a restored copy explains what to do before sending goes on', async ({ page }) => {
+  await signIn(page, 'super_admin');
+  await holdAfterRestore('Restored from a backup');
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/admin/health');
+  await expect(page.getByRole('heading', { name: 'This is a restored copy' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Turn sending on' })).toBeVisible();
+  await expectNoOverflow(page);
+  await expectAccessible(page);
 });

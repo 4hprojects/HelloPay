@@ -11,8 +11,8 @@ export const EMAIL_DISPLAY = Object.freeze({
 });
 
 const PROBLEMS = Object.freeze({
-  NO_LONGER_TRUE: 'The payment changed before it was sent',
-  MAY_HAVE_BEEN_SENT: 'The payment changed. An earlier try may have arrived',
+  NO_LONGER_TRUE: 'It was out of date before it was sent',
+  MAY_HAVE_BEEN_SENT: 'It went out of date. An earlier try may have arrived',
   OUTCOME_UNKNOWN: 'No clear answer. It may have arrived',
   GAVE_UP: 'Every try failed',
   BOUNCED: 'The address refused it',

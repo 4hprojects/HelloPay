@@ -1,0 +1,40 @@
+<%- include('../partials/admin-start', { title, section: '/admin/health' }) %>
+<h1>System health</h1>
+<% if (monitorLate) { %><div class="notice"><%- icon('triangle-alert') %><p><%= lastRunAt ? 'The checks have not run for over 3 minutes, so this page may be out of date.' : 'The checks have not run yet. The first run comes a minute after the start.' %></p></div><% } %>
+<% if (hold) { %><section class="stack panel">
+  <h2>This is a restored copy</h2>
+  <p>Project updates and emails are off since <%= formatDate(hold.since) %>, and every bank is closed to new checkouts.</p>
+  <ol class="steps">
+    <li>Make sure the original system is stopped. Two running copies would send different messages.</li>
+    <li>Compare the last payments here with the bank and with each project. Anything newer than the backup is missing.</li>
+    <li>Record missing bank entries, then check each bank total in <a href="/admin/limits">Bank limits</a>.</li>
+    <li>Turn sending on. Messages that waited in the backup go out then.</li>
+  </ol>
+  <% if (can('health.manage')) { %><form class="stack narrow" method="post" action="/admin/health/release">
+    <%- include('../partials/form-error', { error }) %>
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="field"><label for="release-reason">What did you check?</label><textarea id="release-reason" name="reason" rows="3" minlength="10" maxlength="500" required><%= values.reason || '' %></textarea></div>
+    <%- include('../partials/code-field', { prefix: 'release' }) %>
+    <div><button class="hp-button hp-button-primary" type="submit">Turn sending on</button></div>
+  </form><% } else { %><p>A Super Admin can turn sending on.</p><% } %>
+</section><% } %>
+<section class="stack">
+  <h2>Open alerts</h2>
+  <% if (alerts.length) { %><%- include('../partials/alerts', { alerts, here: '/admin/health' }) %><% } else { %><p>None.</p><% } %>
+  <form class="row" method="post" action="/admin/health/check"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="hp-button hp-button-secondary" type="submit">Check now</button><span class="muted small">Last checked: <%= lastRunAt ? formatDate(lastRunAt) : 'never' %></span></form>
+</section>
+<section class="stack narrow">
+  <h2>Background work</h2>
+  <dl class="facts"><% for (const worker of workers) { %><div><dt><%= worker.name %></dt><dd><% if (worker.running) { %><span class="tone-success">Running</span><%= worker.running > 1 ? `, ${worker.running} copies` : '' %>, <%= worker.memoryMb %> MB<% } else { %><span class="tone-error">Not running</span><% if (worker.lastBeat) { %><br><span class="muted small">Last seen <%= formatDate(worker.lastBeat) %></span><% } } %></dd></div><% } %></dl>
+</section>
+<section class="stack narrow">
+  <h2>Recovery and records</h2>
+  <dl class="facts"><% for (const [label, record, good] of [['Last backup', backup, 'Finished'], ['Last restore test', restoreTest, 'Passed'], ['Financial records', integrity, 'Agree']]) { %><div><dt><%= label %></dt><dd><% if (!record) { %>Never<% } else { %><span class="tone-<%= record.ok ? 'success' : 'error' %>"><%= record.ok ? good : 'Failed' %></span><br><span class="muted small"><%= formatDate(record.createdAt) %><% if (record.detail) { %><br><%= record.detail %><% } %></span><% } %></dd></div><% } %></dl>
+</section>
+<section class="stack">
+  <h2>Closed alerts</h2>
+  <div class="table-scroll" role="region" aria-label="Closed alerts" tabindex="0"><% if (!closed.length) { %><p class="empty">None yet.</p><% } else { %><table>
+    <thead><tr><th scope="col">Alert</th><th scope="col">Opened</th><th scope="col">Closed</th></tr></thead>
+    <tbody><% for (const alert of closed) { %><tr><td><%= alert.title %></td><td><%= formatDate(alert.openedAt) %></td><td><%= formatDate(alert.closedAt) %></td></tr><% } %></tbody></table><% } %></div>
+</section>
+<%- include('../partials/admin-end') %>

@@ -25,6 +25,8 @@ import {
 } from './auth.service.js';
 import { createEmailAdminRouter } from '../email/email.admin.js';
 import { emailHealth } from '../email/email.service.js';
+import { createHealthRouter, openAlerts } from '../monitoring/health.admin.js';
+import { createReportRouter } from '../reports/report.admin.js';
 import { createWebhookAdminRouter } from '../webhooks/webhook.admin.js';
 import { webhookHealth } from '../webhooks/webhook.service.js';
 import { can } from './roles.js';
@@ -118,8 +120,9 @@ export function createAdminRouter(limiters) {
     const banks = can(req.user, 'capacity.read') ? await bankSummaries() : [];
     const waiting = can(req.user, 'proofs.read') ? await Payment.countDocuments({ environment: config.environment, state: { $in: REVIEW_STATES } }) : null;
     const updates = can(req.user, 'webhooks.manage') ? await webhookHealth() : null;
+    const alerts = can(req.user, 'health.read') ? await openAlerts() : null;
     const emails = can(req.user, 'emails.manage') ? await emailHealth() : null;
-    res.render('admin/overview', { title: 'Overview', banks, waiting, updates, emails });
+    res.render('admin/overview', { title: 'Overview', banks, waiting, updates, emails, alerts });
   });
 
   router.get('/confirm', (_req, res) => {
@@ -160,6 +163,8 @@ export function createAdminRouter(limiters) {
   router.use('/review', createQueueRouter());
   router.use('/updates', createWebhookAdminRouter());
   router.use('/emails', createEmailAdminRouter());
+  router.use('/reports', createReportRouter());
+  router.use('/health', createHealthRouter());
 
   router.get('/audit', requirePermission('audit.read'), requireRecentAuth, async (_req, res) => {
     const entries = await AuditLog.find().sort({ _id: -1 }).limit(100).lean();

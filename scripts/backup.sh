@@ -7,6 +7,13 @@ cd "$(dirname "$0")/.."
 : "${BACKUP_PASSPHRASE:?BACKUP_PASSPHRASE is required}"
 export BACKUP_PASSPHRASE
 database="${1:-hellopay_dev}"
+# This dumps the local container only. If the app writes somewhere else, a "good" backup would be a lie.
+[[ -f .env ]] && MONGODB_URI="${MONGODB_URI:-$(sed -n 's/^MONGODB_URI=//p' .env | tail -1)}"
+if [[ $# == 0 && ! "${MONGODB_URI:-}" =~ ^\"?mongodb://(127\.0\.0\.1|localhost):27019/hellopay_dev ]]; then
+  echo "MONGODB_URI does not name the local hellopay_dev database, and this script can back up only that one." >&2
+  echo "To back up the local database anyway: npm run db:backup -- hellopay_dev" >&2
+  exit 1
+fi
 umask 077
 mkdir -p backups
 file="backups/${database}-$(date -u +%Y%m%dT%H%M%SZ)-$$.archive.gz.enc"
@@ -22,4 +29,7 @@ if [[ "$database" == hellopay_dev && -d var/evidence ]]; then
   mv "$evidence.partial" "$evidence"
 fi
 (cd backups && sha256sum "$(basename "$file")" $([[ -f "../$evidence" ]] && basename "$evidence") > "$(basename "$file").sha256")
+# Recorded after the dump, so that monitoring knows when the last good backup was made.
+docker compose -f compose.dev.yml exec -T mongo mongosh --quiet --port 27019 "$database" --eval \
+  "db.operation_records.insertOne({ environment: 'development', kind: 'backup', ok: true, detail: '$(basename "$file")', createdAt: new Date() })" < /dev/null > /dev/null
 echo "$file"

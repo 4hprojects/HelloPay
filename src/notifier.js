@@ -4,6 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { config } from './config/index.js';
 import { connectDatabase, disconnectDatabase } from './lib/database.js';
 import { logger } from './lib/logger.js';
+import { startHeartbeat, startMonitor } from './modules/monitoring/monitor.service.js';
 import { expireOverdue } from './modules/payments/payment.service.js';
 import { sendNextEmail } from './modules/email/email.service.js';
 import { createMockProvider } from './modules/email/mock-provider.js';
@@ -55,6 +56,8 @@ async function closeExpired() {
 }
 
 await connectDatabase(config.mongoUri);
+await startHeartbeat('notifier');
+startMonitor();
 logger.info('notification worker started', { environment: config.environment });
 await Promise.all([sendUpdates(), sendEmails(), closeExpired()]);
 await disconnectDatabase();

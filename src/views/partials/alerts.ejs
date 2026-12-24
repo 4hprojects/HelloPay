@@ -1,0 +1,7 @@
+<% const alertTone = { critical: ['error', 'triangle-alert', 'Urgent'], warning: ['pending', 'triangle-alert', 'Needs attention'], info: ['review', 'info', 'Note'] }; %>
+<ul class="alerts"><% for (const alert of alerts) { const [tone, glyph, label] = alertTone[alert.severity]; %>
+  <li><span class="status tone-<%= tone %>"><%- icon(glyph) %><%= label %></span>
+    <strong><% if (alert.link && alert.link !== locals.here) { %><a href="<%= alert.link %>"><%= alert.title %></a><% } else { %><%= alert.title %><% } %></strong>
+    <% if (alert.detail) { %><span><%= alert.detail %></span><% } %>
+    <span class="muted small">Since <%= formatDate(alert.openedAt) %></span></li><% } %>
+</ul>

@@ -7,6 +7,8 @@ import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import { config } from '../../config/index.js';
 import { withTransaction } from '../../lib/database.js';
+import { Alert } from '../monitoring/monitor.model.js';
+import { outboundHeld } from '../monitoring/hold.js';
 import { AppError, notFound } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { writeAudit } from '../audit/audit.js';
@@ -92,7 +94,7 @@ const usePermit = (now) => ({ 'permit.state': 'used', 'permit.usedAt': now });
  */
 export async function claimEmail(now = new Date()) {
   const due = { ...scope, state: { $in: WAITING }, dueAt: { $lte: now } };
-  if (!(await EmailMessage.exists(due))) {
+  if (!(await EmailMessage.exists(due)) || (await outboundHeld())) {
     return { status: 'idle' };
   }
   return withTransaction(async (session) => {
@@ -118,8 +120,10 @@ export async function claimEmail(now = new Date()) {
       await writeAudit({ ...SYSTEM, action: `email.${state}`, entityType: 'email', entityId: String(email._id), projectId: email.projectId, after: { purpose: email.purpose, errorCode } }, session);
       return { status: state };
     };
-    const payment = await Payment.findById(email.paymentId).session(session);
-    if (!isStillTrue(email, payment)) {
+    const current = email.purpose === 'alert'
+      ? await Alert.exists({ _id: { $in: email.alertIds }, closedAt: null }).session(session)
+      : isStillTrue(email, await Payment.findById(email.paymentId).session(session));
+    if (!current) {
       return finish('suppressed', held ? 'MAY_HAVE_BEEN_SENT' : 'NO_LONGER_TRUE');
     }
     if (held && now - email.permit.since > KEY_LIFE_MS) {

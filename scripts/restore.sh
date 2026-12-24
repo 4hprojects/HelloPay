@@ -22,4 +22,8 @@ if [[ -f "$evidence" ]]; then
   openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSPHRASE < "$evidence" | tar -C "$evidence_dir" -xpf -
   echo "Proof images are in $evidence_dir. Set EVIDENCE_DIR to use them."
 fi
+if [[ "${SKIP_HOLD:-}" != 1 ]]; then # only the rehearsal skips it, to compare first
+  node --env-file=.env scripts/hold-restored.js "$target" || { echo "FAILED to hold $target: do not start any worker on it" >&2; exit 1; }
+  echo "Sending is off and all banks are closed in $target until you check it on the System health page."
+fi
 echo "Restored $source into $target. Reconcile bank records before accepting payments."

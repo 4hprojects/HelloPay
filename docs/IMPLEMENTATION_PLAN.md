@@ -1,6 +1,6 @@
 # Phased implementation plan
 
-Status (24 December 2026): HP-00 complete. Owner approved HP-01 to HP-09, local and sandbox only. HP-10 onward needs a further owner go-ahead. Proposed eight-week part-time schedule is illustrative, not a deadline. Each phase requires tests and evidence before next dependent phase.
+Status (24 December 2026): HP-00 complete. Owner approved HP-01 to HP-10, local and sandbox only. HP-11 onward needs a further owner go-ahead. Proposed eight-week part-time schedule is illustrative, not a deadline. Each phase requires tests and evidence before next dependent phase.
 
 | Phase | Scope | Dependencies | Gate |
 |---|---|---|---|
@@ -30,13 +30,14 @@ Per phase: record status, branch/commit, evidence paths, implementation decision
 | HP-01 | Built and tested locally. CI workflow written, not run on GitHub | tests/integration/auth.test.js, scripts/rehearse-restore.sh |
 | HP-02 | Built and tested locally | tests/integration/api.test.js, openapi.json |
 | HP-03 | Built and tested locally, awaiting owner visual review. PayPal sandbox not connected: no credentials | tests/integration/checkout.test.js, tests/e2e, screenshots/ |
-| HP-04 | Built and tested locally. Sent alerts, daily counts and entry correction are open | tests/integration/capacity.test.js, tests/unit/capacity-display.test.js, screenshots/admin-maribank.png |
+| HP-04 | Built and tested locally. Alerts and daily counts came in HP-10, entry correction in HP-07 | tests/integration/capacity.test.js, tests/unit/capacity-display.test.js, screenshots/admin-maribank.png |
 | HP-05 | Built and tested locally. Proof stays on local disk until an R2 bucket exists | tests/integration/ocr.test.js, tests/unit/ocr-engine.test.js, screenshots/admin-payment.png |
 | HP-06 | Built and tested locally on fictional receipts. Real layouts are open | tests/unit/validation.test.js, tests/integration/validation.test.js, tests/fixtures/receipts/fields.json, screenshots/admin-payment.png |
 | HP-07 | Built and tested locally with hand-typed bank entries. Statement import, disputes and reversals are open | tests/integration/review.test.js, screenshots/admin-review.png, admin-payment.png, admin-verified.png |
 | HP-08 | Built and tested locally with a demo receiver. No real project is connected | tests/integration/webhooks.test.js, tests/unit/webhook-rules.test.js, examples/receiver/, screenshots/admin-updates.png |
 | HP-09 | Complete locally with a pretend sender | tests/integration/email.test.js, EMAIL_QUOTA_MANAGER.md |
-| HP-10 onward | Not started, needs owner go-ahead | |
+| HP-10 | Built and tested locally. Outside monitoring, scheduled backups and a month-end snapshot are open | tests/integration/monitoring.test.js, reports.test.js, tests/unit/csv.test.js, OPERATIONS.md, screenshots/admin-health.png, admin-reports.png |
+| HP-11 onward | Not started, needs owner go-ahead | |
 
 Decisions made while building:
 - The `created` state is not stored. A payment starts as `awaiting_payment`, matching the API example.
@@ -69,21 +70,31 @@ Decisions made while building:
 - Usage lives in one `email_usage` row per account instead of `email_usage_periods`. The provider's report names the period, so HelloPay never guesses a reset time.
 - All emails have the same priority and go out oldest first. The optional "proof received" email is not built, because it would use up the quota.
 - Super Admin and Payment Admin may see emails and send a failed one again. The customer's private link is hidden from them.
+- The checks run in the web server and the notification worker under one shared lease, so each can report that the other stopped.
+- Staff get an email only when a problem starts or gets worse, at most 10 a day. The rest of the quota is for customers.
+- A restored copy is on hold: it sends nothing and every bank is closed, until a Super Admin says what was checked and enters a new code.
+- Sales are reported under the bank that received the money, not the one the customer first chose.
+- Restore scripts always use the local container. `db:check` only reads and creates nothing.
+
+Known issues in HP-10:
+- If the machine or MongoDB is down, nothing alerts anyone. An outside service must watch `/readyz` before live use.
+- Backups are not scheduled, not copied elsewhere and never deleted automatically.
+- Backup and restore work only with the local container. If the app uses a remote MongoDB, that database has no backup here.
+- Reports read live records. A month-end snapshot is not built, so removing an old bank entry changes an old month.
+- Fees, disputes and reversals are not in the reports, because nothing records them yet.
+- Machine checks measure the whole machine, not the limits of a container.
+- On 2026-12-24 a development check connected to a remote MongoDB that had been added to `.env`, and created empty HelloPay collections and indexes there. No records were written. The scripts were changed so that this cannot repeat.
 
 Known issues in HP-09:
 - No real email has been sent. The Resend behaviour comes from its documentation, not from a test account.
 - Received emails also count toward the Resend quota, so mail to the domain can use it up.
 - `GET /usage` needs a full-access API key, which can also change the account. Keep it only on the server.
 - Payments decided before HP-09 get no email.
-- Bounced addresses are shown but nobody is alerted. Alerts are HP-10.
 - A payment can change in the second after the last check, so a customer may rarely get an outdated email.
-- A restored backup still holds waiting emails. Do not start the notification worker there once real sending exists.
 
 Known issues in HP-08:
-- If the notification worker is stopped, updates wait and nothing alerts anyone. The overview shows it after 5 minutes. Monitoring is HP-10.
 - An update about a partial refund does not say how much was refunded.
 - Updates start when an address is set. Earlier changes are not sent, but projects can ask for the status.
-- A backup restored elsewhere still holds waiting updates. Do not start the notification worker on a restored copy before checking the project addresses.
 - Delivery over real https to a public server has not been tested.
 
 Known issues in HP-07:
@@ -101,10 +112,9 @@ Known issues in HP-05:
 - On five fictional receipts, 16 of 17 fields were read exactly. `IB20261224000817` was read as `1B20261224000817`. Real bank and e-wallet layouts have not been tested.
 - Only English language data is included. Tagalog labels in Latin letters were read correctly in one sample.
 - The worker used about 390 MB of memory while reading, more than the 256 MB HelloDeploy default (AUD-003).
-- If no worker runs, proofs wait in `proof_submitted`. Monitoring arrives in HP-10. The worker needs a supervisor that restarts it.
+- If no worker runs, proofs wait in `proof_submitted`. System health shows this since HP-10. The worker needs a supervisor that restarts it.
 
 Known issues in HP-04:
 - Many abandoned checkouts can fill a bank until the next check. Checking more often frees the room.
-- Usage alerts are labels on admin pages. Sending them needs HP-10. Daily counts belong with reporting in HP-10.
 
-Rollback: these phases have no deployed data. Return to an earlier commit and use a new database. The only migration is in HP-07: startup replaces one index on bank_reconciliations, and can run again safely. HP-04 only adds collections: receiving_accounts, bank_usage_periods, checkout reservations, bank transactions and bank reconciliations. HP-05 adds ocr_jobs and ocr_results. HP-06 adds proof_checks, filled for older proofs when the worker starts. HP-07 adds transaction_allocations and refunds. HP-09 adds email_outbox, email_usage, email_events and mock_provider_emails; earlier code ignores them and sends no email. HP-08 adds webhook_deliveries and a webhook field on projects; code from before HP-08 ignores both and sends no updates. Code from before HP-07 would count removed bank entries again, so do not go back once an entry was removed. Code from before HP-05 cannot open encrypted proof images, so keep HP-05 or later once new proofs exist.
+Rollback: these phases have no deployed data. Return to an earlier commit and use a new database. The only migration is in HP-07: startup replaces one index on bank_reconciliations, and can run again safely. HP-04 only adds collections: receiving_accounts, bank_usage_periods, checkout reservations, bank transactions and bank reconciliations. HP-05 adds ocr_jobs and ocr_results. HP-06 adds proof_checks, filled for older proofs when the worker starts. HP-07 adds transaction_allocations and refunds. HP-10 adds worker_heartbeats, system_state, alerts and operation_records. Code from before HP-10 ignores the hold on a restored copy, so do not run it there. HP-09 adds email_outbox, email_usage, email_events and mock_provider_emails; earlier code ignores them and sends no email. HP-08 adds webhook_deliveries and a webhook field on projects; code from before HP-08 ignores both and sends no updates. Code from before HP-07 would count removed bank entries again, so do not go back once an entry was removed. Code from before HP-05 cannot open encrypted proof images, so keep HP-05 or later once new proofs exist.
