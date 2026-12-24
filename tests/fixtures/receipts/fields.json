@@ -1,0 +1,12 @@
+{
+  "wallet-light.png": { "amount": "109900 PHP", "reference": "0012 3456 78901", "at": "2026-12-24T14:49:00+08:00", "name": "Sample Payee", "account": "4321", "status": "success" },
+  "bank-dark.webp": { "amount": "2545075 PHP", "reference": "IB20261224000817", "at": "2026-12-24T14:49:07+08:00", "name": "Sample Payee", "account": null, "status": "success" },
+  "taglish-compressed.jpg": { "amount": "50000 PHP", "reference": "000 778 120 455", "at": "2026-12-24T08:05:00+08:00", "name": "Sample Payee", "account": null, "status": "success" },
+  "sideways-photo.jpg": { "amount": "215000 PHP", "reference": "9040 1177 0032", "at": "2026-12-24T09:15:00+08:00", "name": "Sample Payee", "account": null, "status": "success" },
+  "one-line-reference.png": { "amount": "109900 PHP", "reference": "9012 345 678902", "at": "2026-12-24T14:51:00+08:00", "name": "SAMPLE PAYEE", "account": "4321", "status": "success" },
+  "fee-and-balance.png": { "amount": "109900 PHP", "reference": "QX7730041285", "at": "2026-12-24T14:55:00+08:00", "name": "Sample Payee", "account": "4321", "status": "success" },
+  "failed.png": { "amount": "109900 PHP", "reference": "0012 3456 78977", "at": "2026-12-24T15:02:00+08:00", "name": "Sample Payee", "account": "4321", "status": "failed" },
+  "ambiguous-date.png": { "amount": "109900 null", "reference": "0012 3456 78988", "at": null, "name": "Someone Else", "account": "9999", "status": "pending" },
+  "wallet-light-second.png": { "amount": "109900 PHP", "reference": "0012 9917 40026", "at": "2026-12-24T16:15:00+08:00", "name": "Sample Payee", "account": "4321", "status": "success" },
+  "unreadable-blur.jpg": { "amount": null, "reference": null, "at": null, "name": null, "account": null, "status": null }
+}

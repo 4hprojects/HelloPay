@@ -1,4 +1,4 @@
-import { makeCheckout, makeUser, receipt, signIn, useApp } from '../helpers/app.js';
+import { makeCheckout, makeUser, receipt, signIn, smallReceipt, useApp } from '../helpers/app.js';
 import assert from 'node:assert/strict';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -14,6 +14,7 @@ import { OcrJob, OcrResult } from '../../src/modules/ocr/ocr.model.js';
 import { enqueueMissing, LEASE_MS, openContent, processNext } from '../../src/modules/ocr/ocr.service.js';
 import { Payment, PaymentEvent } from '../../src/modules/payments/payment.model.js';
 import { PaymentMethod } from '../../src/modules/providers/method.model.js';
+import { ProofCheck } from '../../src/modules/validation/check.model.js';
 import { receiptFile } from '../helpers/receipts.js';
 
 const context = useApp();
@@ -27,11 +28,12 @@ const fails = (code) => ({ recognize: async () => { throw Object.assign(new Erro
 const later = (ms) => new Date(Date.now() + ms);
 const reload = ({ payment }) => Payment.findById(payment._id);
 
-async function sent(image) {
+let sentCount = 0;
+async function sent(image, reference = `REF ${String((sentCount += 1)).padStart(4, '0')} 12345`) {
   const checkout = await makeCheckout(context.app);
   const method = await PaymentMethod.findOne({ provider: 'maribank' });
   const payment = await selectMethod(checkout.payment, method._id);
-  const { attempt } = await submitProof(payment ?? (await reload(checkout)), { buffer: image ?? (await receipt()), reference: 'REF 0012345' });
+  const { attempt } = await submitProof(payment ?? (await reload(checkout)), { buffer: image ?? (await smallReceipt()), reference });
   return { ...checkout, proof: attempt, job: await OcrJob.findOne({ proofId: attempt._id }) };
 }
 const jobOf = (item) => OcrJob.findById(item.job._id);
@@ -39,7 +41,10 @@ const fileOf = (item) => path.join(config.evidenceDir, item.proof.objectKey);
 
 test('a proof is read by the real engine and moves to manual review, never to verified', async () => {
   const image = await receiptFile('wallet-light.png');
-  const item = await sent(image);
+  const item = await sent(image, '0012 3456 78901');
+  // The fictional receipt has a fixed date, so move this checkout to that moment.
+  await Payment.collection.updateOne({ _id: item.payment._id }, { $set: { qrShownAt: new Date('2026-12-24T06:45:00Z'), expiresAt: new Date('2026-12-24T07:15:00Z') } });
+  await ProofAttempt.collection.updateOne({ _id: item.proof._id }, { $set: { createdAt: new Date('2026-12-24T06:51:00Z') } });
   assert.equal(item.job.state, 'queued');
   assert.equal(await processNext(real), true);
   assert.equal(await processNext(real), false);
@@ -155,6 +160,7 @@ test('reading an old proof does not move a payment that has moved on', async () 
   assert.equal((await reload(item)).state, 'correction_required');
   await Payment.updateOne({ _id: item.payment._id }, { state: 'proof_submitted', proofAttempts: 2 });
   await OcrResult.collection.deleteMany({ proofId: item.proof._id });
+  await ProofCheck.collection.deleteMany({ proofId: item.proof._id });
   await OcrJob.updateOne({ _id: item.job._id }, { state: 'queued', dueAt: new Date() });
   await processNext(reads('PHP 1,099.00 paid'));
   assert.equal((await reload(item)).state, 'proof_submitted', 'a newer proof is still waiting');
@@ -193,7 +199,7 @@ test('only finance, payment and super admins see receipts, and every view is rec
     const { agent: scoped } = await signIn(context.app, await makeUser(role, item.project._id));
     const text = (await scoped.get(page)).text;
     assert.match(text, new RegExp(item.payment.publicId));
-    assert.doesNotMatch(text, /REF 0012345|3456 78901|proofs\/1/);
+    assert.doesNotMatch(text, /REF \d{4} 12345|3456 78901|proofs\/1/);
     assert.equal((await scoped.get(file)).status, 403);
     const other = await sent();
     assert.equal((await scoped.get(`/admin/payments/${other.payment.publicId}`)).status, 404);

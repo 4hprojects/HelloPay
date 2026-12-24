@@ -77,6 +77,7 @@ Code is copied and adapted. Sibling repositories are not modified.
 |---|---|
 | R2 bucket for private evidence, and how long to keep proof images | HP-12 |
 | Sample statement layouts, redacted | HP-07 |
+| Real receipts from each supported app, redacted, to measure reading | HP-12 |
 | Resend account arrangement | HP-09 |
 | Pilot flow confirmation | HP-11 |
 | Hosting arrangement | HP-12 |

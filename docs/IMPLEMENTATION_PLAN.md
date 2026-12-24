@@ -1,6 +1,6 @@
 # Phased implementation plan
 
-Status (24 December 2026): HP-00 complete. Owner approved HP-01 to HP-05, local and sandbox only. HP-06 onward needs a further owner go-ahead. Proposed eight-week part-time schedule is illustrative, not a deadline. Each phase requires tests and evidence before next dependent phase.
+Status (24 December 2026): HP-00 complete. Owner approved HP-01 to HP-06, local and sandbox only. HP-07 onward needs a further owner go-ahead. Proposed eight-week part-time schedule is illustrative, not a deadline. Each phase requires tests and evidence before next dependent phase.
 
 | Phase | Scope | Dependencies | Gate |
 |---|---|---|---|
@@ -32,7 +32,8 @@ Per phase: record status, branch/commit, evidence paths, implementation decision
 | HP-03 | Built and tested locally, awaiting owner visual review. PayPal sandbox not connected: no credentials | tests/integration/checkout.test.js, tests/e2e, screenshots/ |
 | HP-04 | Built and tested locally. Sent alerts, daily counts and entry correction are open | tests/integration/capacity.test.js, tests/unit/capacity-display.test.js, screenshots/admin-maribank.png |
 | HP-05 | Built and tested locally. Proof stays on local disk until an R2 bucket exists | tests/integration/ocr.test.js, tests/unit/ocr-engine.test.js, screenshots/admin-payment.png |
-| HP-06 onward | Not started, needs owner go-ahead | |
+| HP-06 | Built and tested locally on fictional receipts. Real layouts are open | tests/unit/validation.test.js, tests/integration/validation.test.js, tests/fixtures/receipts/fields.json, screenshots/admin-payment.png |
+| HP-07 onward | Not started, needs owner go-ahead | |
 
 Decisions made while building:
 - The `created` state is not stored. A payment starts as `awaiting_payment`, matching the API example.
@@ -48,17 +49,26 @@ Decisions made while building:
 - Receipt jobs run from MongoDB with leases, not BullMQ. One polling worker needs no second queue to rebuild after Redis loss. HP-08 can revisit this for webhooks and email.
 - HP-05 stores text as read. Turning it into amounts, references and dates is HP-06, and look-alike characters are never corrected silently.
 - Proof images are encrypted with `ENCRYPTION_KEY`. Files from before HP-05 stay plain but still open, because the recorded hash is checked.
+- VAL07 uses the same amount and time, not a perceptual hash. On the fictional receipts, a 32x32 difference hash gave distance 0 between two different receipts of one layout, and 27 between a receipt and its own smaller copy. It would accuse honest customers and miss copies. Two readable, different references clear a VAL07 match.
+- Findings live inside one `proof_checks` record per proof and version, not in a separate `validation_findings` collection, so a result is always complete.
+- References are compared through keyed hashes with look-alike characters made equal. This only finds candidates; the reference itself is never changed.
+- The parser does not receive the expected payment, so it cannot be steered by it.
+
+Known issues in HP-06:
+- Measured on ten fictional receipts, 60 fields: 58 exact, 1 left empty, 1 wrong (`IB` read as `1B`, marked unsure). This says nothing yet about real GCash, Maya, MariBank or CIMB receipts.
+- Thresholds (80 percent word certainty, 10 minutes of clock difference) are provisional.
+- An edited image with a new reference and time passes the receipt checks. Only the bank record can expose it, which is why approval needs HP-07.
+- The sending app is not identified. Tagalog month names are not read. Dates such as 03/04/2027 stay unknown.
 
 Known issues in HP-05:
 - On five fictional receipts, 16 of 17 fields were read exactly. `IB20261224000817` was read as `1B20261224000817`. Real bank and e-wallet layouts have not been tested.
 - Only English language data is included. Tagalog labels in Latin letters were read correctly in one sample.
 - The worker used about 390 MB of memory while reading, more than the 256 MB HelloDeploy default (AUD-003).
 - If no worker runs, proofs wait in `proof_submitted`. Monitoring arrives in HP-10. The worker needs a supervisor that restarts it.
-- Images that look alike but differ in bytes are not detected yet (HP-06).
 
 Known issues in HP-04:
 - Many abandoned checkouts can fill a bank until the next check. Checking more often frees the room.
 - Bank entries cannot be edited or deleted. A mistyped credit makes the totals disagree, which blocks bank checks for that month. HP-07 needs an audited correction entry.
 - Usage alerts are labels on admin pages. Sending them needs HP-09. Daily counts belong with reporting in HP-10.
 
-Rollback: these phases have no deployed data. Return to an earlier commit and use a new database. There are no migrations. HP-04 only adds collections: receiving_accounts, bank_usage_periods, checkout reservations, bank transactions and bank reconciliations. HP-05 adds ocr_jobs and ocr_results. Code from before HP-05 cannot open encrypted proof images, so keep HP-05 or later once new proofs exist.
+Rollback: these phases have no deployed data. Return to an earlier commit and use a new database. There are no migrations. HP-04 only adds collections: receiving_accounts, bank_usage_periods, checkout reservations, bank transactions and bank reconciliations. HP-05 adds ocr_jobs and ocr_results. HP-06 adds proof_checks, filled for older proofs when the worker starts. Code from before HP-05 cannot open encrypted proof images, so keep HP-05 or later once new proofs exist.

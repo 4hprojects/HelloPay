@@ -44,14 +44,16 @@ Release: all critical tests pass, no unresolved critical security/financial inte
 
 ## Results
 
-Run on 2026-12-24, Node 22.23.1, local sandbox, synthetic data: `npm test` 118 passed, `npm run test:e2e` 52 passed (16 more are screenshot captures, skipped by default). Cases not listed have not been run.
+Run on 2026-12-24, Node 22.23.1, local sandbox, synthetic data: `npm test` 139 passed, `npm run test:e2e` 52 passed (16 more are screenshot captures, skipped by default). Cases not listed have not been run.
 
 | ID | Result | Evidence |
 |---|---|---|
 | T01, T02, T03, T04 | Pass | tests/integration/api.test.js |
-| T05 | Pass for submission. Manual review itself is HP-07 | tests/integration/checkout.test.js |
-| T06 | Pass for reading: unclear receipts go to review with nothing guessed. Null fields are HP-06 | tests/integration/ocr.test.js |
-| T09 | Pass for recording credits. Allocation is HP-07 | tests/integration/capacity.test.js |
+| T05 | Pass: a matching receipt only reaches manual review. The review itself is HP-07 | tests/integration/checkout.test.js, validation.test.js |
+| T06 | Pass | tests/integration/ocr.test.js, tests/unit/validation.test.js |
+| T07 | Pass on fictional receipts | tests/unit/validation.test.js, tests/integration/validation.test.js |
+| T08 | Pass for flags. Blocking a second allocation is HP-07 | tests/integration/validation.test.js |
+| T09 | Pass for recording credits and for not flagging honest customers. Allocation is HP-07 | tests/integration/capacity.test.js, validation.test.js |
 | T11, T12, T13, T14 | Pass. T14 covers withdrawals; refunds are HP-07 | tests/integration/capacity.test.js |
 | T15 | Partial: late proof goes to review and is counted. Sent alerts are HP-09 | tests/integration/checkout.test.js, capacity.test.js |
 | T16, T17, T18 | Pass | tests/integration/capacity.test.js |

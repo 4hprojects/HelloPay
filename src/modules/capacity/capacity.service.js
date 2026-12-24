@@ -17,6 +17,7 @@ import {
   ReceivingAccount,
 } from './capacity.model.js';
 import { periodKeyOf, periodStart } from './period.js';
+import { referenceKeyOf } from '../validation/reference.js';
 
 const refuse = (status, code, message) => new AppError(status, code, message);
 
@@ -213,7 +214,6 @@ async function matchCredit(transaction, paymentPublicId, session) {
   );
 }
 
-const referenceKeyOf = (reference) => reference.replace(/[\s-]/g, '').toUpperCase() || null;
 
 /** Record money that actually moved. Incoming credits always count, even past the cap. */
 export async function recordTransaction(provider, input, actor, now = new Date()) {

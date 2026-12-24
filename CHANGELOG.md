@@ -1,5 +1,14 @@
 # Changelog
 
+## HP-06 — 2026-12-24
+- Receipt text is now turned into amount, currency, reference, date, payee, account and status. Unclear values stay empty and are never filled in from the expected payment.
+- Added checks VAL01 to VAL09: wrong amount, payee or date, unfinished transfers, reused references and images across projects, unsure reading, and missing or already used bank credits.
+- Receipts with differences go to closer review. Every other receipt still waits for a person. No check can verify a payment.
+- Each result is stored as an append-only, versioned record. The payment page checks again on every view, because later payments and bank entries can change the answer.
+- VAL07 compares receipt details, not image similarity: measured image hashes could not tell an honest second receipt from a copy.
+- Not built: layouts for specific banks and e-wallets, because no real receipts are available yet.
+- Verified locally on Node 22: lint clean, 139 unit and integration tests and 52 browser tests passed, live walkthrough and restore rehearsal passed.
+
 ## HP-05 — 2026-12-24
 - Added a separate receipt worker (`npm run worker`) that reads text from each proof with Tesseract.js. It runs on this machine; no image is sent elsewhere.
 - Added a durable reading queue in MongoDB: one worker per job, three attempts, and recovery when a worker stops. A readable proof moves to manual review, an unreadable one to closer review. Neither verifies a payment.

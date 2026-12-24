@@ -64,7 +64,8 @@ for (const width of [320, 768, 1440]) {
       expect(response.status()).toBe(200);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       if (path === 'payment') {
-        await expect(page.getByText('0012 3456 78901')).toHaveCount(2); // typed, and read from the image
+        await expect(page.getByText('0012 3456 78901')).toHaveCount(3); // typed, found by the checks, and in the text read
+        await expect(page.getByText('They do not verify the payment')).toBeVisible();
         expect(await page.locator('.proof img').evaluate((image) => image.naturalWidth)).toBe(1080);
       }
       await expectNoOverflow(page);

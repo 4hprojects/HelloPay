@@ -121,6 +121,9 @@ export async function makeCheckout(app, overrides) {
   return { project, key, body, payment, path: new URL(response.body.checkoutUrl).pathname };
 }
 
+/** The smallest image that is accepted: quick to prepare when a test does not read it. */
+export const smallReceipt = () => receipt('png', { width: 200, height: 200 });
+
 /** A synthetic receipt image: random noise, so every call has a different hash. */
 export const receipt = (format = 'png', size = { width: 400, height: 800 }) =>
   sharp(randomBytes(size.width * size.height * 3), { raw: { ...size, channels: 3 } })

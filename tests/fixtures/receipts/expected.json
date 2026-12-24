@@ -24,5 +24,37 @@
     "9040 1177 0032",
     "12/24/2026 09:15 AM"
   ],
+  "one-line-reference.png": [
+    "1,099.00",
+    "SAMPLE PAYEE",
+    "9012 345 678902",
+    "Dec 24, 2026 2:51 PM"
+  ],
+  "fee-and-balance.png": [
+    "PHP 1,099.00",
+    "PHP 15.00",
+    "4321",
+    "QX7730041285",
+    "24 Dec 2026, 14:55"
+  ],
+  "failed.png": [
+    "Transaction failed",
+    "0012 3456 78977"
+  ],
+  "ambiguous-date.png": [
+    "Payment processing",
+    "1,099.00",
+    "Someone Else",
+    "9999",
+    "0012 3456 78988",
+    "03/04/2027 10:20"
+  ],
+  "wallet-light-second.png": [
+    "PHP 1,099.00",
+    "Sample Payee",
+    "4321",
+    "0012 9917 40026",
+    "Dec 24, 2026 4:15 PM"
+  ],
   "unreadable-blur.jpg": []
 }

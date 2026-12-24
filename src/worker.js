@@ -5,7 +5,7 @@ import { config } from './config/index.js';
 import { connectDatabase, disconnectDatabase } from './lib/database.js';
 import { logger } from './lib/logger.js';
 import { createEngine } from './modules/ocr/engine.js';
-import { enqueueMissing, processNext } from './modules/ocr/ocr.service.js';
+import { checkMissing, enqueueMissing, processNext } from './modules/ocr/ocr.service.js';
 
 const IDLE_MS = 1000;
 const stopping = new AbortController();
@@ -19,7 +19,7 @@ process.on('SIGINT', shutdown);
 
 await connectDatabase(config.mongoUri);
 const engine = createEngine();
-logger.info('receipt worker started', { environment: config.environment, queued: await enqueueMissing() });
+logger.info('receipt worker started', { environment: config.environment, queued: await enqueueMissing(), checked: await checkMissing() });
 while (!stopping.signal.aborted) {
   let worked = false;
   try {

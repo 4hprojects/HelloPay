@@ -52,6 +52,37 @@ const FIXTURES = [
     text: ['PHP 2,150.00', 'Sample Payee', '9040 1177 0032', '12/24/2026 09:15 AM'],
   },
   {
+    file: 'one-line-reference.png',
+    svg: { title: 'Sent via sample wallet', amount: '₱1,099.00', rows: [['SAMPLE PAYEE', '+63 900 *** 4321'], ['Amount', '1,099.00'], ['Total Amount Sent', '₱1,099.00'], ['Ref No. 9012 345 678902', 'Dec 24, 2026 2:51 PM']] },
+    save: (image) => image.png({ palette: true }),
+    text: ['1,099.00', 'SAMPLE PAYEE', '9012 345 678902', 'Dec 24, 2026 2:51 PM'],
+  },
+  {
+    file: 'fee-and-balance.png',
+    svg: { title: 'Transfer successful', amount: 'PHP 1,114.00', rows: [['From', 'Test Sender ****1111'], ['To', 'Sample Payee ****4321'], ['Amount', 'PHP 1,099.00'], ['Transfer fee', 'PHP 15.00'], ['Total', 'PHP 1,114.00'], ['Available balance', 'PHP 8,020.10'], ['Reference number', 'QX7730041285'], ['Date', '24 Dec 2026, 14:55']] },
+    save: (image) => image.png({ palette: true }),
+    text: ['PHP 1,099.00', 'PHP 15.00', '4321', 'QX7730041285', '24 Dec 2026, 14:55'],
+  },
+  {
+    file: 'failed.png',
+    svg: { title: 'Transaction failed', amount: 'PHP 1,099.00', rows: [['Paid to', 'Sample Payee'], ['Account', '****4321'], ['Reference No.', '0012 3456 78977'], ['Date', 'Dec 24, 2026 3:02 PM']] },
+    save: (image) => image.png({ palette: true }),
+    text: ['Transaction failed', '0012 3456 78977'],
+  },
+  {
+    file: 'ambiguous-date.png',
+    svg: { title: 'Payment processing', amount: '1,099.00', rows: [['Paid to', 'Someone Else'], ['Account', '****9999'], ['Reference No.', '0012 3456 78988'], ['Date', '03/04/2027 10:20']] },
+    save: (image) => image.png({ palette: true }),
+    text: ['Payment processing', '1,099.00', 'Someone Else', '9999', '0012 3456 78988', '03/04/2027 10:20'],
+  },
+  {
+    // The first layout again with other values: an honest second payment that looks almost the same.
+    file: 'wallet-light-second.png',
+    svg: { title: 'Payment successful', amount: 'PHP 1,099.00', rows: [['Paid to', 'Sample Payee'], ['Account', '****4321'], ['Reference No.', '0012 9917 40026'], ['Date', 'Dec 24, 2026 4:15 PM']] },
+    save: (image) => image.png({ palette: true }),
+    text: ['PHP 1,099.00', 'Sample Payee', '4321', '0012 9917 40026', 'Dec 24, 2026 4:15 PM'],
+  },
+  {
     file: 'unreadable-blur.jpg',
     svg: { title: 'Payment successful', amount: 'PHP 1,099.00', rows: [['Paid to', 'Sample Payee'], ['Reference No.', '0012 3456 78901']] },
     save: (image) => image.resize({ width: 360 }).blur(9).jpeg({ quality: 40 }),

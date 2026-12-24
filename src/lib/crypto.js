@@ -3,6 +3,7 @@ import {
   createCipheriv,
   createDecipheriv,
   createHash,
+  createHmac,
   randomBytes,
   timingSafeEqual,
 } from 'node:crypto';
@@ -73,3 +74,6 @@ export function openBytes(sealed, purpose) {
   decipher.setAuthTag(sealed.subarray(16, 32));
   return Buffer.concat([decipher.update(sealed.subarray(32)), decipher.final()]);
 }
+
+/** A hash that only this service can compute, for finding equal private values without storing them. */
+export const keyedHash = (value) => createHmac('sha256', config.encryptionKey).update(value).digest('hex');

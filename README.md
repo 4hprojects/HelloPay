@@ -3,7 +3,7 @@
 Approved planning baseline v1.0, 12 December 2026. Internal payment orchestration for 4HProjects and its Hello ecosystem. Proposed checkout URL: https://hellopay.hellodeploy.online (not verified deployed).
 
 ## Start here
-Read AGENTS.md, then docs/IMPLEMENTATION_PLAN.md for phase status. HP-00 to HP-05 are built: a local sandbox with admin sign-in, a payment API, customer checkout, monthly bank limits and receipt reading. It cannot take real money, verify a payment, send email or notify a project yet.
+Read AGENTS.md, then docs/IMPLEMENTATION_PLAN.md for phase status. HP-00 to HP-06 are built: a local sandbox with admin sign-in, a payment API, customer checkout, monthly bank limits, and receipt reading with automatic checks. It cannot take real money, verify a payment, send email or notify a project yet.
 
 ## Run it locally
 Needs Docker and Node 22.13 or later (`nvm use`).

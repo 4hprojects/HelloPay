@@ -9,7 +9,8 @@ import { can, projectFilter } from '../auth/roles.js';
 import { ProofAttempt } from '../evidence/proof.model.js';
 import { readEvidence } from '../evidence/storage.js';
 import { OcrJob, OcrResult } from '../ocr/ocr.model.js';
-import { openContent } from '../ocr/ocr.service.js';
+import { linesOf, openContent } from '../ocr/ocr.service.js';
+import { checkProof } from '../validation/validation.service.js';
 import { Project } from '../projects/project.model.js';
 import { PaymentMethod } from '../providers/method.model.js';
 import { Payment } from './payment.model.js';
@@ -60,11 +61,20 @@ async function loadProofs(payment) {
     OcrJob.find({ proofId: { $in: ids } }).lean(),
     OcrResult.find({ paymentId: payment._id }).sort({ _id: -1 }).lean(),
   ]);
-  return proofs.map((proof) => {
-    const result = results.find((item) => item.proofId.equals(proof._id));
-    const job = jobs.find((item) => item.proofId.equals(proof._id));
-    return { ...proof, reading: describeReading(job, result), lines: result ? openContent(result).lines : null };
-  });
+  return Promise.all(
+    proofs.map(async (proof) => {
+      const result = results.find((item) => item.proofId.equals(proof._id));
+      const job = jobs.find((item) => item.proofId.equals(proof._id));
+      const finished = ['done', 'failed'].includes(job?.state);
+      return {
+        ...proof,
+        reading: describeReading(job, result),
+        lines: result ? openContent(result).lines : null,
+        // Checked again on every view: a later payment or bank entry can change the answer.
+        check: finished ? await checkProof({ payment, proof, lines: linesOf(result) }) : null,
+      };
+    }),
+  );
 }
 
 export function createPaymentAdminRouter() {

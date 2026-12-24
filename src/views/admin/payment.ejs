@@ -1,3 +1,10 @@
+<% const riskDisplay = {
+  low: { tone: 'review', icon: 'search', label: 'No differences found' },
+  medium: { tone: 'pending', icon: 'triangle-alert', label: 'Some details are not confirmed' },
+  high: { tone: 'error', icon: 'triangle-alert', label: 'Differences found' },
+  critical: { tone: 'error', icon: 'ban', label: 'Do not approve: bank credit already used' },
+};
+const severityLabel = { low: 'Note', medium: 'Check', high: 'Difference', critical: 'Stop' }; %>
 <%- include('../partials/admin-start', { title, section: '/admin/payments' }) %>
 <div class="stack">
   <div><a href="/admin/payments">Payments</a><h1 class="mono"><%= payment.publicId %></h1></div>
@@ -27,6 +34,19 @@
         <div><dt>Sent</dt><dd><%= formatDate(proof.createdAt) %><%= proof.late ? ', after the session closed' : '' %></dd></div>
         <div><dt>Text reading</dt><dd><%= proof.reading %></dd></div>
       </dl>
+      <% if (proof.check) { const { risk, findings, parsed } = proof.check; %>
+      <h3>Checks</h3>
+      <p class="status tone-<%= riskDisplay[risk].tone %>"><%- icon(riskDisplay[risk].icon) %><%= riskDisplay[risk].label %></p>
+      <p class="muted small">These checks compare the receipt with our records. They do not verify the payment.</p>
+      <% if (findings.length) { %><ul class="findings"><% for (const finding of findings) { %><li><span class="label tone-<%= riskDisplay[finding.severity].tone %>"><%= severityLabel[finding.severity] %></span><span><%= finding.message %> <span class="muted small mono"><%= finding.rule %></span></span></li><% } %></ul><% } %>
+      <h3>Details found on the receipt</h3>
+      <dl class="facts">
+        <div><dt>Amount</dt><dd class="hp-amount"><%= parsed.amount ? formatMoney(parsed.amount.amountMinor, parsed.amount.currency || '(no currency)') : 'Not clear' %></dd></div>
+        <div><dt>Reference</dt><dd class="mono"><%= parsed.reference ? parsed.reference.value : 'Not clear' %></dd></div>
+        <div><dt>Date</dt><dd><%= parsed.receipt ? formatDate(new Date(parsed.receipt.at)) + (parsed.receipt.dayOnly ? ', time not clear' : '') : 'Not clear' %></dd></div>
+        <div><dt>Paid to</dt><dd><%= parsed.recipientName ? parsed.recipientName.value : 'Not clear' %></dd></div>
+      </dl>
+      <% } %>
       <% if (proof.lines) { %>
       <h3>Text read from the image</h3>
       <p class="muted small">Read by software, which confuses similar characters such as I and 1. Compare it with the image.</p>

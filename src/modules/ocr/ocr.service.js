@@ -2,11 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { config } from '../../config/index.js';
 import { decrypt, encrypt } from '../../lib/crypto.js';
 import { withTransaction } from '../../lib/database.js';
+import { isDuplicateKey } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { ProofAttempt } from '../evidence/proof.model.js';
 import { readEvidence } from '../evidence/storage.js';
 import { Payment } from '../payments/payment.model.js';
 import { transition } from '../payments/payment.service.js';
+import { ProofCheck } from '../validation/check.model.js';
+import { CHECK_VERSION, recordCheck } from '../validation/validation.service.js';
 import { ENGINE_VERSION } from './engine.js';
 import { OcrJob, OcrResult } from './ocr.model.js';
 import { PREPARE_VERSION, prepareImage } from './prepare.js';
@@ -41,6 +44,32 @@ export async function enqueueMissing() {
   return missing.length;
 }
 
+/** Check proofs that were read before the current rules existed. Their payments stay where they are. */
+export async function checkMissing() {
+  const missing = await OcrJob.aggregate([
+    { $match: { environment: config.environment, state: { $in: ['done', 'failed'] } } },
+    { $lookup: { from: ProofCheck.collection.name, localField: 'proofId', foreignField: 'proofId', as: 'checks' } },
+    { $match: { 'checks.version': { $ne: CHECK_VERSION } } },
+    { $project: { proofId: 1 } },
+  ]);
+  for (const { proofId } of missing) {
+    const proof = await ProofAttempt.findById(proofId);
+    if (!proof) {
+      continue;
+    }
+    const payment = await Payment.findById(proof.paymentId);
+    const result = await OcrResult.findOne({ proofId }).sort({ _id: -1 });
+    try {
+      await withTransaction((session) => recordCheck({ payment, proof, lines: linesOf(result) }, session));
+    } catch (error) {
+      if (!isDuplicateKey(error)) { // another worker checked it first
+        throw error;
+      }
+    }
+  }
+  return missing.length;
+}
+
 /** Take the next due job. A job whose worker died is due again when its lease ends. */
 const claimJob = (now) =>
   OcrJob.findOneAndUpdate(
@@ -71,13 +100,15 @@ function finish(job, { state, errorCode = null, result = null }) {
       await OcrResult.create([{ proofId: proof._id, paymentId: proof.paymentId, projectId: proof.projectId, version: OCR_VERSION, ...result }], { session });
     }
     const payment = await Payment.findById(proof.paymentId).session(session);
+    const { risk } = await recordCheck({ payment, proof, lines: linesOf(result) }, session);
     // Only the newest proof moves a payment, and only if nobody has moved it already.
     if (payment.state === 'proof_submitted' && payment.proofAttempts === proof.attempt) {
       const readable = Boolean(result?.readable);
+      const closer = !readable || ['high', 'critical'].includes(risk);
       await transition(
         payment,
-        readable ? 'pending_manual_verification' : 'review_required',
-        { actor: SYSTEM, reason: readable ? 'Receipt text read' : 'Receipt text could not be read' },
+        closer ? 'review_required' : 'pending_manual_verification',
+        { actor: SYSTEM, reason: !readable ? 'Receipt text could not be read' : closer ? 'Receipt checks found differences' : 'Receipt text read' },
         session,
       );
     }
@@ -105,6 +136,9 @@ function summarize({ text, lines, confidence }, scale) {
 }
 
 export const openContent = (result) => JSON.parse(decrypt(result.contentSealed, PURPOSE));
+
+/** Lines for the checks, or null when the receipt was not clear enough to rely on. */
+export const linesOf = (result) => (result?.readable ? openContent(result).lines : null);
 
 // These will not improve by trying again.
 const PERMANENT = new Set(['EVIDENCE_MISSING', 'EVIDENCE_DAMAGED', 'PROOF_MISSING']);

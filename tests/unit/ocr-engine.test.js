@@ -4,21 +4,46 @@ import { after, test } from 'node:test';
 import sharp from 'sharp';
 import { createEngine } from '../../src/modules/ocr/engine.js';
 import { prepareImage } from '../../src/modules/ocr/prepare.js';
-import { EXPECTED_TEXT, receiptFile } from '../helpers/receipts.js';
+import { parseReceipt } from '../../src/modules/validation/parse.js';
+import { EXPECTED_FIELDS, EXPECTED_TEXT, receiptFile } from '../helpers/receipts.js';
 
 const engine = createEngine();
 after(() => engine.stop());
 
-test('fictional receipts: light, dark, compressed, Taglish and sideways layouts are read', async (t) => {
+test('labelled receipts: text and fields are right, or left empty, never wrong without a warning', async (t) => {
   const missed = [];
   let total = 0;
+  const fields = { exact: 0, unknown: [], wrong: [] };
   for (const [name, expected] of Object.entries(EXPECTED_TEXT)) {
     const { buffer } = await prepareImage(await receiptFile(name));
-    const { text } = await engine.recognize(buffer);
+    const { text, lines } = await engine.recognize(buffer);
+    const parsed = parseReceipt(lines);
+    const read = {
+      amount: parsed.amount && `${parsed.amount.amountMinor} ${parsed.amount.currency}`,
+      reference: parsed.reference?.value ?? null,
+      at: parsed.receipt?.at ?? null,
+      name: parsed.recipientName?.value ?? null,
+      account: parsed.accounts.find((account) => account.role !== 'sender')?.digits ?? null,
+      status: parsed.status,
+    };
+    for (const [field, label] of Object.entries(EXPECTED_FIELDS[name])) {
+      const wanted = field === 'at' && label ? new Date(label).toISOString() : label;
+      if (read[field] === wanted) {
+        fields.exact += 1;
+      } else {
+        (read[field] === null ? fields.unknown : fields.wrong).push(`${name} ${field}: ${read[field]}`);
+      }
+      if (name === 'bank-dark.webp' && field === 'reference') {
+        assert.ok(parsed.reference.confidence < 80, 'the misread reference is marked unsure');
+      }
+    }
     total += expected.length;
     missed.push(...expected.filter((value) => !text.includes(value)).map((value) => `${name}: ${value}`));
   }
   t.diagnostic(`exact fields: ${total - missed.length} of ${total}; missed: ${missed.join(', ') || 'none'}`);
+  t.diagnostic(`parsed fields: ${fields.exact} exact; unknown: ${fields.unknown.join(', ') || 'none'}; wrong: ${fields.wrong.join(', ') || 'none'}`);
+  assert.deepEqual(fields.wrong, ['bank-dark.webp reference: 1B20261224000817']);
+  assert.deepEqual(fields.unknown, ['one-line-reference.png name: null']); // printed without a label
   // Known miss: "IB2026..." is read as "1B2026...". Letters and digits that look alike are never corrected here.
   assert.deepEqual(missed, ['bank-dark.webp: IB20261224000817']);
 });
