@@ -1,9 +1,17 @@
 import { expect, expectAccessible, expectNoOverflow, test as base } from './harness.js';
 import { makeCheckout, makeUser, PASSWORD } from '../helpers/fixtures.js';
+import { grantRole } from '../../src/modules/auth/auth.service.js';
+import { recordTransaction } from '../../src/modules/capacity/capacity.service.js';
+import { selectMethod } from '../../src/modules/checkout/checkout.service.js';
+import { PaymentMethod } from '../../src/modules/providers/method.model.js';
 import { totpCode } from '../../src/modules/auth/totp.js';
 
-async function signIn(page, role, onSetup = () => {}) {
-  const user = await makeUser(role);
+async function signIn(page, roles, onSetup = () => {}) {
+  const [first, ...others] = [roles].flat();
+  const user = await makeUser(first);
+  for (const role of others) {
+    await grantRole(user.email, role);
+  }
   await page.goto('/admin/login');
   await page.getByLabel('Email').fill(user.email);
   await page.getByLabel('Password').fill(PASSWORD);
@@ -20,9 +28,15 @@ async function signIn(page, role, onSetup = () => {}) {
 const test = base.extend({
   admin: [
     async ({ browser, server }, use) => {
-      const { project } = await makeCheckout(server.app);
+      const { project, payment } = await makeCheckout(server.app);
+      const method = await PaymentMethod.findOne({ provider: 'maribank' });
+      await selectMethod(payment, method._id);
+      const base = { direction: 'in', receiptAt: new Date(Date.now() - 60_000), note: '' };
+      const actor = { actorType: 'user', actorId: 'test' };
+      await recordTransaction('maribank', { ...base, amountMinor: 50_000, reference: 'EXT 0001', classification: 'external' }, actor);
+      await recordTransaction('maribank', { ...base, amountMinor: 75_000, reference: 'UNK 0002', classification: 'unknown' }, actor);
       const context = await browser.newContext({ baseURL: server.url });
-      await signIn(await context.newPage(), 'super_admin');
+      await signIn(await context.newPage(), ['super_admin', 'finance_admin']);
       await use({ context, projectPath: `/admin/projects/${project._id}` });
       await context.close();
     },
@@ -30,7 +44,7 @@ const test = base.extend({
   ],
 });
 
-const PATHS = ['/admin', '/admin/payments', '/admin/methods', '/admin/methods/cimb', '/admin/projects', '/admin/projects/new', 'project', '/admin/audit', '/admin/confirm'];
+const PATHS = ['/admin', '/admin/payments', '/admin/limits', '/admin/limits/maribank', '/admin/methods', '/admin/methods/cimb', '/admin/projects', '/admin/projects/new', 'project', '/admin/audit', '/admin/confirm'];
 for (const width of [320, 768, 1440]) {
   for (const path of PATHS) {
     test(`admin page ${path} at ${width}px`, async ({ admin }) => {
@@ -41,7 +55,7 @@ for (const width of [320, 768, 1440]) {
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await expectNoOverflow(page);
       await expectAccessible(page);
-      if (process.env.CAPTURE && width === 1440 && ['/admin/payments', '/admin/methods', 'project'].includes(path)) {
+      if (process.env.CAPTURE && width === 1440 && ['/admin/payments', '/admin/methods', '/admin/limits/maribank', 'project'].includes(path)) {
         await page.screenshot({ path: `docs/screenshots/admin-${path.split('/').at(-1)}.png`, fullPage: true });
       }
       await page.close();
@@ -53,5 +67,5 @@ test('sign-in and setup pages are accessible, and the menu shows only what the r
   await page.goto('/admin/login');
   await expectAccessible(page);
   await signIn(page, 'payment_admin', () => expectAccessible(page));
-  await expect(page.getByRole('navigation', { name: 'Admin' }).getByRole('link')).toHaveText(['Overview', 'Payments']);
+  await expect(page.getByRole('navigation', { name: 'Admin' }).getByRole('link')).toHaveText(['Overview', 'Payments', 'Bank limits']);
 });

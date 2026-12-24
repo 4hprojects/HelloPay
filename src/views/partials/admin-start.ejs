@@ -7,6 +7,7 @@
         <% const links = [
           ['/admin', 'Overview', 'layout-dashboard', true],
           ['/admin/payments', 'Payments', 'receipt-text', can('payments.read') || can('payments.read_masked')],
+          ['/admin/limits', 'Bank limits', 'gauge', can('capacity.read')],
           ['/admin/methods', 'Bank accounts', 'landmark', can('methods.manage')],
           ['/admin/projects', 'Projects', 'folder', can('projects.manage')],
           ['/admin/audit', 'Audit log', 'shield', can('audit.read')],

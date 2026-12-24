@@ -1,4 +1,4 @@
-import { createViaApi, makeProject, makeUser, paymentBody, postForm, signIn, useApp } from '../helpers/app.js';
+import { createViaApi, makeMethods, makeProject, makeUser, paymentBody, postForm, signIn, useApp } from '../helpers/app.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
@@ -160,14 +160,11 @@ test('state changes: one parallel winner, no verification, and history is append
 
 test('methods show availability without private bank details', async () => {
   const { key, project } = await makeProject();
-  await PaymentMethod.create([
-    { provider: 'paypal', currency: 'PHP', displayName: 'PayPal', payeeName: 'Test', enabled: true, projectIds: [project._id] },
-    { provider: 'cimb', currency: 'PHP', displayName: 'CIMB', payeeName: 'Test', maskedAccount: '1234', enabled: true, maxMinor: 200, projectIds: [project._id] },
-    { provider: 'maribank', currency: 'PHP', displayName: 'MariBank', payeeName: 'Test', maskedAccount: '5678', enabled: true, projectIds: [project._id] },
-  ]);
+  await makeMethods(project);
+  await PaymentMethod.updateOne({ provider: 'cimb' }, { maxMinor: 200 });
   const { body } = await get(key, '/payment-methods?currency=PHP&amountMinor=109900');
   assert.deepEqual(body.methods.map((method) => [method.provider, method.available]), [['maribank', true], ['cimb', false], ['paypal', false]]);
-  assert.doesNotMatch(JSON.stringify(body), /1234|5678|payee/);
+  assert.doesNotMatch(JSON.stringify(body), /8765|4321|payee/i);
   assert.equal((await get(key, '/payment-methods?currency=PHP')).status, 422);
   const other = await makeProject();
   assert.deepEqual((await get(other.key, '/payment-methods?currency=PHP&amountMinor=109900')).body.methods, []);

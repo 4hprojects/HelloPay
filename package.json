@@ -14,6 +14,7 @@
     "services:down": "docker compose -f compose.dev.yml down",
     "env:init": "node scripts/init-env.js",
     "admin:create": "node --env-file=.env scripts/create-admin.js",
+    "admin:grant": "node --env-file=.env scripts/grant-role.js",
     "seed:demo": "node --env-file=.env scripts/seed-demo.js",
     "demo:checkout": "node --env-file=.env scripts/demo-checkout.js",
     "db:backup": "bash scripts/backup.sh",

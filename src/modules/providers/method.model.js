@@ -16,7 +16,7 @@ const schema = new mongoose.Schema(
     maxMinor: { type: Number, default: 25_000_000, min: 1, validate: Number.isSafeInteger },
     enabled: { type: Boolean, default: false },
     projectIds: { type: [mongoose.ObjectId], default: [] },
-    // Only the sample QR exists until capacity reservation (HP-04) passes its tests.
+    // Only the sample QR exists in the sandbox. Real QR codes need the live release approval (HP-13).
     qrMode: { type: String, enum: ['sample'], default: 'sample', immutable: true },
     version: { type: Number, default: 1 },
   },

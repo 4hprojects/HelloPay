@@ -3,9 +3,12 @@ import { config } from '../../config/index.js';
 import { sha256 } from '../../lib/crypto.js';
 import { withTransaction } from '../../lib/database.js';
 import { AppError, isDuplicateKey } from '../../lib/errors.js';
+import { ensureAccount, ensurePeriod, markPending } from '../capacity/capacity.service.js';
 import { Payment } from '../payments/payment.model.js';
 import { transition } from '../payments/payment.service.js';
 import { PROOF_STATES } from '../payments/states.js';
+import { PaymentMethod } from '../providers/method.model.js';
+import { ADAPTERS } from '../providers/providers.js';
 import { inspectImage } from './image.js';
 import { ProofAttempt } from './proof.model.js';
 import { evidenceStorage } from './storage.js';
@@ -45,6 +48,11 @@ export async function submitProof(payment, { buffer, reference }) {
   }
 
   const image = await inspectImage(buffer);
+  const { provider } = await PaymentMethod.findById(payment.methodId);
+  const account = ADAPTERS[provider].kind === 'manual_qr' ? await ensureAccount(provider) : null;
+  if (account) {
+    await ensurePeriod(account._id, new Date());
+  }
   const late = CLOSED_STATES.includes(payment.state);
   const name = randomBytes(24).toString('hex');
   const objectKey = `${name.slice(0, 2)}/${name}`;
@@ -85,6 +93,9 @@ export async function submitProof(payment, { buffer, reference }) {
         ],
         { session },
       );
+      if (account) {
+        await markPending({ payment: updated, account, now: new Date() }, session);
+      }
       return { payment: updated, attempt };
     });
   } catch (error) {

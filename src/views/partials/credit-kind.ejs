@@ -1,0 +1,8 @@
+<div class="field"><label for="<%= prefix %>-kind">What was it for?</label>
+  <select id="<%= prefix %>-kind" name="classification" required>
+    <option value="">Choose</option>
+    <option value="checkout" <%= values.classification === 'checkout' ? 'selected' : '' %>>A HelloPay checkout</option>
+    <option value="external" <%= values.classification === 'external' ? 'selected' : '' %>>Something else</option>
+    <% if (allowUnknown) { %><option value="unknown" <%= values.classification === 'unknown' ? 'selected' : '' %>>Not sure yet</option><% } %>
+  </select></div>
+<div class="field"><label for="<%= prefix %>-payment">Payment ID, for a HelloPay checkout</label><input id="<%= prefix %>-payment" name="paymentId" maxlength="20" spellcheck="false" placeholder="HP-" value="<%= values.paymentId || '' %>"></div>

@@ -44,14 +44,16 @@ Release: all critical tests pass, no unresolved critical security/financial inte
 
 ## Results
 
-Run on 2026-12-24, Node 22.23.1, local sandbox, synthetic data: `npm test` 82 passed, `npm run test:e2e` 43 passed (16 more are screenshot captures, skipped by default). Cases not listed have not been run.
+Run on 2026-12-24, Node 22.23.1, local sandbox, synthetic data: `npm test` 105 passed, `npm run test:e2e` 49 passed (16 more are screenshot captures, skipped by default). Cases not listed have not been run.
 
 | ID | Result | Evidence |
 |---|---|---|
 | T01, T02, T03, T04 | Pass | tests/integration/api.test.js |
 | T05 | Pass for submission. Manual review itself is HP-07 | tests/integration/checkout.test.js |
-| T15 | Partial: late proof goes to review. Reconcile and alert are HP-07 | tests/integration/checkout.test.js |
-| T16 | Pass with methods turned off by hand. Automatic cap is HP-04 | tests/integration/checkout.test.js |
+| T09 | Pass for recording credits. Allocation is HP-07 | tests/integration/capacity.test.js |
+| T11, T12, T13, T14 | Pass. T14 covers withdrawals; refunds are HP-07 | tests/integration/capacity.test.js |
+| T15 | Partial: late proof goes to review and is counted. Sent alerts are HP-09 | tests/integration/checkout.test.js, capacity.test.js |
+| T16, T17, T18 | Pass | tests/integration/capacity.test.js |
 | T27 | Pass | tests/integration/checkout.test.js |
 | T28 | Partial: open redirect blocked. SSRF applies from HP-08 | tests/unit/payment-rules.test.js |
 | T29 | Partial: page access denied and audited. Refunds are HP-07 | tests/integration/auth.test.js |

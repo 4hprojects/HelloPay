@@ -1,0 +1,104 @@
+<% const { account, period, available, display } = bank; const base = `/admin/limits/${bank.provider}`;
+const valuesFor = (name) => (form === name ? values : {}); const finance = can('reconciliation.manage');
+const stateLabel = { active: 'Reserved', held: 'Reserved, switched bank', pending: 'Proof sent' };
+const kindLabel = { checkout: 'HelloPay checkout', external: 'Something else', unknown: 'Not sure yet' }; %>
+<%- include('../partials/admin-start', { title, section: '/admin/limits' }) %>
+<div class="stack">
+  <div><a href="/admin/limits">Bank limits</a><h1><%= bank.name %></h1></div>
+  <p class="status tone-<%= display.tone %>"><%- icon(display.icon) %><%= display.label %></p>
+</div>
+<section class="stack narrow">
+  <h2>This month (<%= period.periodKey %>)</h2>
+  <dl class="facts">
+    <div><dt>Monthly limit</dt><dd class="hp-amount"><%= formatMoney(account.capMinor, 'PHP') %></dd></div>
+    <div><dt>Received, including money from outside HelloPay</dt><dd class="hp-amount"><%= formatMoney(period.grossMinor, 'PHP') %></dd></div>
+    <div><dt>Proof sent, money not matched</dt><dd class="hp-amount"><%= formatMoney(period.pendingMinor, 'PHP') %></dd></div>
+    <div><dt>Reserved, QR shown</dt><dd class="hp-amount"><%= formatMoney(period.reservedMinor, 'PHP') %></dd></div>
+    <div><dt>Safety buffer</dt><dd class="hp-amount"><%= formatMoney(account.bufferMinor, 'PHP') %></dd></div>
+    <div><dt>Left for new checkouts</dt><dd class="hp-amount"><%= formatMoney(available, 'PHP') %></dd></div>
+    <div><dt>Money out (does not free up the limit)</dt><dd class="hp-amount"><%= formatMoney(period.outgoingMinor, 'PHP') %></dd></div>
+    <div><dt>Checked up to</dt><dd><%= account.reconciledThrough ? formatDate(account.reconciledThrough) : 'Never' %></dd></div>
+  </dl>
+</section>
+
+<% if (unexplained.length) { %><section class="stack" id="unexplained">
+  <h2>Money to explain</h2>
+  <p>Reserved room for the same amount is not released until you explain these.</p>
+  <% if (form === 'classify') { %><%- include('../partials/form-error', { error }) %><% } %>
+  <% for (const credit of unexplained) { %><div class="panel stack">
+    <p><strong class="hp-amount"><%= formatMoney(credit.amountMinor, credit.currency) %></strong> on <%= formatDate(credit.receiptAt) %><% if (credit.bankReference) { %>, reference <span class="mono"><%= credit.bankReference %></span><% } %></p>
+    <% if (finance) { %><form class="stack narrow" method="post" action="<%= base %>/transactions/<%= credit._id %>/classify">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <%- include('../partials/credit-kind', { prefix: `c${credit._id}`, values: {}, allowUnknown: false }) %>
+      <div><button class="hp-button hp-button-secondary" type="submit">Save explanation</button></div>
+    </form><% } %>
+  </div><% } %>
+</section><% } %>
+
+<% if (finance) { const t = valuesFor('transaction'); const c = valuesFor('check'); %>
+<hr class="rule">
+<form class="stack narrow" method="post" action="<%= base %>/transactions" id="transaction">
+  <h2>Record money in or out</h2>
+  <p class="muted">Record every credit the bank shows, including ones that have nothing to do with HelloPay. Entries cannot be edited or deleted, so check the amount first. Matching money to a payment does not verify that payment.</p>
+  <% if (form === 'transaction') { %><%- include('../partials/form-error', { error }) %><% } %>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <div class="field"><label for="direction">Direction</label><select id="direction" name="direction"><option value="in">Money in</option><option value="out" <%= t.direction === 'out' ? 'selected' : '' %>>Money out</option></select></div>
+  <div class="field"><label for="amount">Amount (PHP)</label><input id="amount" name="amount" inputmode="decimal" value="<%= t.amount || '' %>" required></div>
+  <div class="field"><label for="receiptAt">Date and time the bank shows (Manila)</label><input id="receiptAt" name="receiptAt" type="datetime-local" max="<%= now %>" value="<%= t.receiptAt || '' %>" required></div>
+  <div class="field"><label for="bank-reference">Bank reference</label><input id="bank-reference" name="reference" maxlength="80" spellcheck="false" value="<%= t.reference || '' %>"></div>
+  <%- include('../partials/credit-kind', { prefix: 'new', values: t, allowUnknown: true }) %>
+  <div class="field"><label for="note">Note (optional)</label><input id="note" name="note" maxlength="300" value="<%= t.note || '' %>"></div>
+  <label class="check"><input type="checkbox" name="distinct" <%= t.distinct ? 'checked' : '' %>>This is a different transfer, even if one like it is recorded</label>
+  <div><button class="hp-button hp-button-primary" type="submit">Record</button></div>
+</form>
+<hr class="rule">
+<form class="stack narrow" method="post" action="<%= base %>/checks" id="check">
+  <h2>Confirm the bank check</h2>
+  <p class="muted">Checkout closes for this bank after <%= account.staleHours %> hours without a check, and at the start of each month. When the totals agree, room held by unpaid checkouts is released.</p>
+  <% if (form === 'check') { %><%- include('../partials/form-error', { error }) %><% } %>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <div class="field"><label for="coveredThrough">Checked up to (Manila)</label><input id="coveredThrough" name="coveredThrough" type="datetime-local" max="<%= now %>" value="<%= c.coveredThrough || now %>" required></div>
+  <div class="field"><label for="total">Total money in that month up to then, from the bank (PHP)</label><input id="total" name="total" inputmode="decimal" value="<%= c.total || '' %>" aria-describedby="total-help" required><p class="muted small" id="total-help">Add it up from the bank's own records, not from this page. Enter 0 if nothing came in.</p></div>
+  <div><button class="hp-button hp-button-primary" type="submit">Confirm check</button></div>
+</form>
+<% } %>
+
+<hr class="rule">
+<section class="stack">
+  <h2>Checkouts using room</h2>
+  <div class="table-scroll" role="region" aria-label="Checkouts using room" tabindex="0"><% if (!open.length) { %><p class="empty">None.</p><% } else { %><table>
+    <thead><tr><th scope="col">Payment ID</th><th scope="col">Use</th><th scope="col" class="num">Amount</th><th scope="col">Payment status</th><th scope="col">Pay by</th></tr></thead>
+    <tbody><% for (const item of open) { %><tr><td class="mono"><%= item.payment?.publicId %></td><td><%= stateLabel[item.state] %></td><td class="num"><%= formatMoney(item.amountMinor, 'PHP') %></td><td><%= item.payment ? STATE_DISPLAY[item.payment.state].label : '' %></td><td><%= formatDate(item.expiresAt) %></td></tr><% } %></tbody>
+  </table><% } %></div>
+</section>
+<section class="stack">
+  <h2>Recorded money</h2>
+  <div class="table-scroll" role="region" aria-label="Recorded money" tabindex="0"><% if (!transactions.length) { %><p class="empty">Nothing recorded yet.</p><% } else { %><table>
+    <thead><tr><th scope="col">Bank time</th><th scope="col">Direction</th><th scope="col" class="num">Amount</th><th scope="col">For</th><th scope="col">Reference</th><th scope="col">Note</th></tr></thead>
+    <tbody><% for (const item of transactions) { %><tr><td><%= formatDate(item.receiptAt) %></td><td><%= item.direction === 'in' ? 'In' : 'Out' %></td><td class="num"><%= formatMoney(item.amountMinor, item.currency) %></td><td><%= item.direction === 'in' ? kindLabel[item.classification] : 'Money out' %></td><td class="mono"><%= item.bankReference || '' %></td><td><%= item.note || '' %></td></tr><% } %></tbody>
+  </table><% } %></div>
+</section>
+<section class="stack">
+  <h2>Recent bank checks</h2>
+  <div class="table-scroll" role="region" aria-label="Recent bank checks" tabindex="0"><% if (!checks.length) { %><p class="empty">No checks yet.</p><% } else { %><table>
+    <thead><tr><th scope="col">Checked up to</th><th scope="col" class="num">Bank total</th><th scope="col" class="num">Room released</th></tr></thead>
+    <tbody><% for (const item of checks) { %><tr><td><%= formatDate(item.coveredThrough) %></td><td class="num"><%= formatMoney(item.statementGrossMinor, 'PHP') %></td><td class="num"><%= formatMoney(item.releasedMinor, 'PHP') %></td></tr><% } %></tbody>
+  </table><% } %></div>
+</section>
+
+<% if (can('methods.manage')) { const s = valuesFor('settings'); const failed = form === 'settings'; %>
+<hr class="rule">
+<form class="stack narrow" method="post" action="<%= base %>/settings" id="settings">
+  <h2>Settings</h2>
+  <% if (failed) { %><%- include('../partials/form-error', { error }) %><% } %>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <input type="hidden" name="version" value="<%= account.version %>">
+  <div class="field"><label for="cap">Monthly limit (PHP)</label><input id="cap" name="cap" inputmode="decimal" value="<%= failed ? s.cap : plainMoney(account.capMinor) %>" aria-describedby="cap-help" required><p class="muted small" id="cap-help">At most <%= formatMoney(policyCap, 'PHP') %>. Lower it if the bank allows less.</p></div>
+  <div class="field"><label for="buffer">Safety buffer (PHP)</label><input id="buffer" name="buffer" inputmode="decimal" value="<%= failed ? s.buffer : plainMoney(account.bufferMinor) %>" required></div>
+  <div class="field"><label for="staleHours">Hours allowed between bank checks</label><input id="staleHours" name="staleHours" type="number" min="1" max="24" value="<%= failed ? s.staleHours : account.staleHours %>" required></div>
+  <label class="check"><input type="checkbox" name="paused" <%= (failed ? s.paused : account.paused) ? 'checked' : '' %>>Pause this bank and hide its QR code</label>
+  <div class="field"><label for="reason">Reason for the change</label><input id="reason" name="reason" minlength="5" maxlength="500" value="<%= s.reason || '' %>" required></div>
+  <div><button class="hp-button hp-button-primary" type="submit">Save settings</button></div>
+</form>
+<% } %>
+<%- include('../partials/admin-end') %>

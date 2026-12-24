@@ -1,5 +1,13 @@
 # Changelog
 
+## HP-04 — 2026-12-24
+- Added a monthly limit per bank: PHP 250,000 cap less a PHP 10,000 safety buffer. A checkout reserves its amount before any QR code appears, and parallel checkouts cannot pass the limit.
+- Added bank records: money in and out, outside deposits, matching to a payment, and bank checks that must equal the bank's own total. Matching money does not verify a payment.
+- New checkouts close when a bank is full, paused, unchecked for 24 hours, or in a new month that has not been checked. Proof is still accepted.
+- Added the Bank limits admin pages and `npm run admin:grant`, because recording bank money needs the finance_admin role.
+- Not built: sent alerts (usage levels show on admin pages only), daily counts, and correction of a mistyped bank entry.
+- Verified locally on Node 22: lint clean, 105 unit and integration tests and 49 browser tests passed, live walkthrough and restore rehearsal passed.
+
 ## HP-03 — 2026-12-24
 - Added the mobile-first checkout with the HelloPay design system, covering every payment state. It works without JavaScript.
 - Added private proof upload with content, size and pixel checks, repeat protection and late proof review. Proof never verifies a payment.

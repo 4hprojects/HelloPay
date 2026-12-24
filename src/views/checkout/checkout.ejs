@@ -76,6 +76,9 @@ const messages = {
     <% } else if (payment.state === 'awaiting_payment') { %>
       <section class="stack">
         <div class="row between"><h2>Pay with <%= selected.displayName %></h2><a href="<%= base %>?change=1">Change method</a></div>
+        <% if (!selected.usable) { %>
+        <div class="notice"><%- icon('ban') %><div><h3>Do not pay with <%= selected.displayName %> now</h3><p>This method was turned off. Choose another method. If you already paid, send your proof below.</p></div></div>
+        <% } else { %>
         <div class="qr-panel">
           <p class="sample-label">Sample only. This code cannot receive money.</p>
           <img src="<%= base %>/qr.png" width="264" height="264" alt="Sample QR code for testing">
@@ -88,6 +91,7 @@ const messages = {
           <div class="copy-row"><div><p class="muted small">Exact amount</p><p class="label hp-amount"><%= amount %></p></div><button class="hp-button hp-button-secondary" type="button" data-copy="<%= amount.replace(/[^\d.]/g, '') %>"><%- icon('copy') %><span>Copy amount</span></button></div>
           <div class="copy-row"><div><p class="muted small">Payment ID, for the message field if your app has one</p><p class="mono"><%= payment.publicId %></p></div><button class="hp-button hp-button-secondary" type="button" data-copy="<%= payment.publicId %>"><%- icon('copy') %><span>Copy ID</span></button></div>
         </div>
+        <% } %>
       </section>
     <% } %>
 

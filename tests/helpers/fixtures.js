@@ -9,6 +9,8 @@ import { config } from '../../src/config/index.js';
 import { connectDatabase } from '../../src/lib/database.js';
 import { createUser } from '../../src/modules/auth/auth.service.js';
 import { currentStep, totpCode } from '../../src/modules/auth/totp.js';
+import { ReceivingAccount } from '../../src/modules/capacity/capacity.model.js';
+import { ensureAccount } from '../../src/modules/capacity/capacity.service.js';
 import { Payment } from '../../src/modules/payments/payment.model.js';
 import { PaymentMethod } from '../../src/modules/providers/method.model.js';
 import { createProject, issueCredential } from '../../src/modules/projects/project.service.js';
@@ -102,6 +104,10 @@ export async function makeMethods(project) {
       { $setOnInsert: { ...base, displayName, maskedAccount }, $addToSet: { projectIds: project._id } },
       { upsert: true },
     );
+  }
+  for (const provider of ['maribank', 'cimb']) {
+    const { _id } = await ensureAccount(provider);
+    await ReceivingAccount.updateOne({ _id }, { reconciledThrough: new Date() }); // banks start closed until checked
   }
 }
 

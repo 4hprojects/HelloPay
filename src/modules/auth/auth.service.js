@@ -192,3 +192,23 @@ export async function createUser({ email, name, password, roles }, actorId = nul
     return user;
   });
 }
+
+/** Give an existing account one more global role. */
+export function grantRole(email, role) {
+  return withTransaction(async (session) => {
+    const user = await User.findOne({ environment: config.environment, email: String(email).toLowerCase() }).session(session);
+    if (!user) {
+      throw new AppError(404, 'NOT_FOUND', 'No account uses that email.');
+    }
+    if (user.roles.some((grant) => grant.role === role)) {
+      return user;
+    }
+    user.roles.push({ role });
+    await user.save({ session });
+    await writeAudit(
+      { actorType: 'system', action: 'user.grant_role', entityType: 'user', entityId: String(user._id), after: { role } },
+      session,
+    );
+    return user;
+  });
+}

@@ -1,0 +1,7 @@
+<div class="table-scroll" role="region" aria-label="Bank limits" tabindex="0"><table>
+  <thead><tr><th scope="col">Bank</th><th scope="col">New checkouts</th><th scope="col" class="num">Left to use</th><th scope="col" class="num">Received</th><th scope="col" class="num">Proof sent</th><th scope="col" class="num">Reserved</th><th scope="col" class="num">Limit used</th><th scope="col">Checked up to</th></tr></thead>
+  <tbody><% for (const { provider, name, account, period, available, usedPercent, display } of banks) { %>
+    <tr><td><a href="/admin/limits/<%= provider %>"><%= name %></a></td><td><span class="status tone-<%= display.tone %>"><%- icon(display.icon) %><%= display.label %></span></td>
+    <td class="num"><%= formatMoney(available, 'PHP') %></td><td class="num"><%= formatMoney(period.grossMinor, 'PHP') %></td><td class="num"><%= formatMoney(period.pendingMinor, 'PHP') %></td><td class="num"><%= formatMoney(period.reservedMinor, 'PHP') %></td><td class="num"><%= usedPercent %>%</td><td><%= account.reconciledThrough ? formatDate(account.reconciledThrough) : 'Never' %></td></tr>
+  <% } %></tbody>
+</table></div>

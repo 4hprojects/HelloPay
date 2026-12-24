@@ -1,6 +1,6 @@
 # Phased implementation plan
 
-Status (24 December 2026): HP-00 complete. Owner approved HP-01 to HP-03, local and sandbox only. HP-04 onward needs a further owner go-ahead. Proposed eight-week part-time schedule is illustrative, not a deadline. Each phase requires tests and evidence before next dependent phase.
+Status (24 December 2026): HP-00 complete. Owner approved HP-01 to HP-04, local and sandbox only. HP-05 onward needs a further owner go-ahead. Proposed eight-week part-time schedule is illustrative, not a deadline. Each phase requires tests and evidence before next dependent phase.
 
 | Phase | Scope | Dependencies | Gate |
 |---|---|---|---|
@@ -30,7 +30,8 @@ Per phase: record status, branch/commit, evidence paths, implementation decision
 | HP-01 | Built and tested locally. CI workflow written, not run on GitHub | tests/integration/auth.test.js, scripts/rehearse-restore.sh |
 | HP-02 | Built and tested locally | tests/integration/api.test.js, openapi.json |
 | HP-03 | Built and tested locally, awaiting owner visual review. PayPal sandbox not connected: no credentials | tests/integration/checkout.test.js, tests/e2e, screenshots/ |
-| HP-04 onward | Not started, needs owner go-ahead | |
+| HP-04 | Built and tested locally. Sent alerts, daily counts and entry correction are open | tests/integration/capacity.test.js, tests/unit/capacity-display.test.js, screenshots/admin-maribank.png |
+| HP-05 onward | Not started, needs owner go-ahead | |
 
 Decisions made while building:
 - The `created` state is not stored. A payment starts as `awaiting_payment`, matching the API example.
@@ -38,5 +39,15 @@ Decisions made while building:
 - Moving a payment to `verified` is refused in code until HP-07 can allocate an actual bank credit.
 - Sessions expire when next read. HP-08 needs a scheduled job so that expiry events are sent on time.
 - Checkout links do not expire for viewing status, so late payers can still send proof.
+- Owner approved a PHP 10,000 buffer per bank and a 24-hour limit between bank checks on 2026-12-24. The cap can be lowered in settings but never raised above PHP 250,000.
+- If a customer switches bank, both banks keep the amount reserved, because the first QR code may already have been paid.
+- An expired checkout keeps its room until the next matching bank check. An unexplained credit of the same amount also keeps it.
+- Proof that arrives after release is counted again, even past the cap.
+- Real QR codes stay blocked in the sandbox until live activation (HP-13).
 
-Rollback: these phases have no deployed data. Return to an earlier commit and use a new database. There are no migrations.
+Known issues in HP-04:
+- Many abandoned checkouts can fill a bank until the next check. Checking more often frees the room.
+- Bank entries cannot be edited or deleted. A mistyped credit makes the totals disagree, which blocks bank checks for that month. HP-07 needs an audited correction entry.
+- Usage alerts are labels on admin pages. Sending them needs HP-09. Daily counts belong with reporting in HP-10.
+
+Rollback: these phases have no deployed data. Return to an earlier commit and use a new database. There are no migrations. HP-04 only adds collections: receiving_accounts, bank_usage_periods, checkout reservations, bank transactions and bank reconciliations.

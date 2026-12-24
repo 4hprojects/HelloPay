@@ -1,4 +1,5 @@
 import { config } from '../../config/index.js';
+import { capacityOf, openReservation } from '../capacity/capacity.service.js';
 import { PaymentMethod } from './method.model.js';
 
 const manualBank = (name) => ({
@@ -27,24 +28,31 @@ export const ADAPTERS = Object.freeze({
   },
 });
 
-/** Methods offered for a payment, with unusable ones marked but not explained in private detail. */
-export async function listMethods({ projectId, currency, amountMinor }) {
+/**
+ * Methods offered for a payment. Unusable ones are marked, without private reasons.
+ * available: can be chosen now. usable: a QR that was already shown may still be paid.
+ */
+export async function listMethods({ _id: paymentId = null, projectId, currency, amountMinor }) {
   const methods = await PaymentMethod.find({
     environment: config.environment,
     projectIds: projectId,
     currency,
   }).lean();
   const order = Object.keys(ADAPTERS);
-  return methods
-    .sort((a, b) => order.indexOf(a.provider) - order.indexOf(b.provider))
-    .map((method) => {
+  methods.sort((a, b) => order.indexOf(a.provider) - order.indexOf(b.provider));
+  return Promise.all(
+    methods.map(async (method) => {
       const adapter = ADAPTERS[method.provider];
       const withinLimits = amountMinor >= method.minMinor && amountMinor <= method.maxMinor;
-      return {
-        ...method,
-        kind: adapter.kind,
-        instructions: adapter.instructions ?? [],
-        available: method.enabled && withinLimits && adapter.eligibility({ method }).available,
-      };
-    });
+      let usable = method.enabled && withinLimits && adapter.eligibility({ method }).available;
+      let available = usable;
+      if (usable && adapter.kind === 'manual_qr') {
+        const { account, accepts } = await capacityOf(method.provider, { amountMinor });
+        usable = !account.paused;
+        // Room that this payment already holds stays valid when the bank is otherwise full.
+        available = accepts || (usable && Boolean(paymentId && (await openReservation(paymentId, account._id))));
+      }
+      return { ...method, kind: adapter.kind, instructions: adapter.instructions ?? [], usable, available };
+    }),
+  );
 }

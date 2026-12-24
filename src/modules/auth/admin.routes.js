@@ -9,6 +9,7 @@ import {
 } from '../../middleware/auth.js';
 import { csrf, noStore } from '../../middleware/security.js';
 import { AuditLog, writeAudit } from '../audit/audit.js';
+import { bankSummaries, createCapacityAdminRouter } from '../capacity/capacity.admin.js';
 import { createPaymentAdminRouter } from '../payments/payment.admin.js';
 import { createProjectAdminRouter } from '../projects/project.admin.js';
 import { createMethodAdminRouter } from '../providers/method.admin.js';
@@ -18,6 +19,7 @@ import {
   checkSecondFactor,
   confirmMfaEnrolment,
 } from './auth.service.js';
+import { can } from './roles.js';
 import { totpUri } from './totp.js';
 import { User } from './user.model.js';
 
@@ -104,8 +106,9 @@ export function createAdminRouter(limiters) {
 
   router.use(requireUser);
 
-  router.get('/', (_req, res) => {
-    res.render('admin/overview', { title: 'Overview' });
+  router.get('/', async (req, res) => {
+    const banks = can(req.user, 'capacity.read') ? await bankSummaries() : [];
+    res.render('admin/overview', { title: 'Overview', banks });
   });
 
   router.get('/confirm', (_req, res) => {
@@ -139,6 +142,7 @@ export function createAdminRouter(limiters) {
   });
 
   router.use('/projects', createProjectAdminRouter());
+  router.use('/limits', createCapacityAdminRouter());
   router.use('/methods', createMethodAdminRouter());
   router.use('/payments', createPaymentAdminRouter());
 

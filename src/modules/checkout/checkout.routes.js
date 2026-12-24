@@ -75,7 +75,9 @@ export function createCheckoutRouter(limiters) {
   });
 
   router.get('/qr.png', async (req, res) => {
-    if (!req.checkout.payment.qrShownAt) {
+    const { payment } = req.checkout;
+    const selected = (await listMethods(payment)).find((method) => method._id.equals(payment.methodId));
+    if (payment.state !== 'awaiting_payment' || !payment.qrShownAt || !selected?.usable) {
       throw notFound();
     }
     res.type('png');

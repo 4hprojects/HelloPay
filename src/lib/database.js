@@ -43,12 +43,15 @@ const BLOCKED_QUERIES = [
   'deleteMany',
 ];
 
-/** Mongoose plugin: records can be inserted but never changed or removed by the application. */
-export function appendOnly(schema) {
+/**
+ * Mongoose plugin: records can be inserted but never changed or removed by the application.
+ * `allow` opens single operations for schemas whose other fields are immutable.
+ */
+export function appendOnly(schema, { allow = [] } = {}) {
   const refuse = () => {
     throw new Error('This collection is append-only');
   };
-  schema.pre(BLOCKED_QUERIES, { query: true, document: false }, refuse);
+  schema.pre(BLOCKED_QUERIES.filter((name) => !allow.includes(name)), { query: true, document: false }, refuse);
   schema.pre(['updateOne', 'deleteOne'], { query: false, document: true }, refuse);
   schema.pre('bulkWrite', refuse);
   schema.pre('save', function onSave() {

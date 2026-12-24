@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { config } from '../../config/index.js';
 import { withTransaction } from '../../lib/database.js';
 import { AppError, notFound } from '../../lib/errors.js';
+import { parseMoney, plainMoney } from '../../lib/money.js';
 import { requirePermission, requireRecentAuth } from '../../middleware/auth.js';
 import { writeAudit } from '../audit/audit.js';
 import { MAX_AMOUNT_MINOR } from '../payments/payment.input.js';
@@ -10,16 +11,6 @@ import { actorOf } from '../projects/project.admin.js';
 import { Project } from '../projects/project.model.js';
 import { PaymentMethod, PROVIDERS } from './method.model.js';
 import { ADAPTERS } from './providers.js';
-
-/** Read an amount such as "1,099.00" into minor units without floating-point math. */
-export function parseMoney(text) {
-  const match = /^(\d{1,3}(?:,?\d{3})*)(?:\.(\d{2}))?$/.exec(String(text ?? '').trim());
-  const minor = match ? Number(match[1].replaceAll(',', '') + (match[2] ?? '00')) : NaN;
-  if (!Number.isSafeInteger(minor) || minor < 100 || minor > MAX_AMOUNT_MINOR) {
-    throw new AppError(422, 'INVALID_AMOUNT', 'Enter amounts from 1.00 to 250,000.00.');
-  }
-  return minor;
-}
 
 const snapshot = (method) =>
   method && {
@@ -50,8 +41,8 @@ function parseSettings(body) {
     displayName: text('displayName', 60, 'name customers see'),
     payeeName: text('payeeName', 120, 'payee name'),
     maskedAccount: lastDigits || null,
-    minMinor: parseMoney(body.min),
-    maxMinor: parseMoney(body.max),
+    minMinor: parseMoney(body.min, { max: MAX_AMOUNT_MINOR }),
+    maxMinor: parseMoney(body.max, { max: MAX_AMOUNT_MINOR }),
     enabled: body.enabled === 'on',
     projectIds: [body.projectIds ?? []].flat().filter((id) => mongoose.isValidObjectId(id)),
   };
@@ -68,7 +59,6 @@ export function createMethodAdminRouter() {
     next(PROVIDERS.includes(provider) ? undefined : notFound('That method does not exist.'));
   });
   const scope = (provider) => ({ environment: config.environment, provider, currency: 'PHP' });
-  const plain = (minor) => `${String(minor).slice(0, -2)}.${String(minor).slice(-2)}`;
 
   router.get('/', async (_req, res) => {
     const methods = await PaymentMethod.find({ environment: config.environment, currency: 'PHP' }).lean();
@@ -92,8 +82,8 @@ export function createMethodAdminRouter() {
           displayName: method?.displayName ?? ADAPTERS[provider].name,
           payeeName: method?.payeeName,
           lastDigits: method?.maskedAccount,
-          min: plain(method?.minMinor ?? 100),
-          max: plain(method?.maxMinor ?? MAX_AMOUNT_MINOR),
+          min: plainMoney(method?.minMinor ?? 100),
+          max: plainMoney(method?.maxMinor ?? MAX_AMOUNT_MINOR),
           enabled: method?.enabled ? 'on' : '',
           projectIds: (method?.projectIds ?? []).map(String),
         };

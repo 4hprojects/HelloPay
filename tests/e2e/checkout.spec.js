@@ -5,7 +5,7 @@ import { STATES } from '../../src/modules/payments/states.js';
 import { PaymentMethod } from '../../src/modules/providers/method.model.js';
 
 const WIDTHS = [320, 375, 768, 1024, 1440];
-const LONG = { orderId: 'ORDER-WITH-A-VERY-LONG-IDENTIFIER-000000000000000000000000001', description: 'Finisher bundle with shirt and medal, size extra large, delivered to a provincial address outside Metro Manila', amountMinor: 25_000_000 };
+const LONG = { orderId: 'ORDER-WITH-A-VERY-LONG-IDENTIFIER-000000000000000000000000001', description: 'Finisher bundle with shirt and medal, size extra large, delivered to a provincial address outside Metro Manila', amountMinor: 20_000_000 };
 let orders = 0;
 const longOrder = () => ({ ...LONG, orderId: `${LONG.orderId.slice(0, -4)}${String((orders += 1)).padStart(4, '0')}` });
 
@@ -19,7 +19,7 @@ for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
     const checkout = await makeCheckout(server.app, longOrder());
     await page.goto(checkout.path);
-    await expect(page.getByText('PHP 250,000.00').first()).toBeVisible();
+    await expect(page.getByText('PHP 200,000.00').first()).toBeVisible();
     await expectNoOverflow(page);
     await expectAccessible(page);
     await reveal(checkout);

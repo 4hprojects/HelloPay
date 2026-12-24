@@ -2,6 +2,9 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { config } from '../src/config/index.js';
 import { connectDatabase, disconnectDatabase } from '../src/lib/database.js';
+import { BankTransaction } from '../src/modules/capacity/capacity.model.js';
+import { ensureAccount, reconcile } from '../src/modules/capacity/capacity.service.js';
+import { nextPeriodStart, periodKeyOf } from '../src/modules/capacity/period.js';
 import { Project } from '../src/modules/projects/project.model.js';
 import { createProject, issueCredential } from '../src/modules/projects/project.service.js';
 import { PaymentMethod } from '../src/modules/providers/method.model.js';
@@ -20,6 +23,26 @@ for (const [provider, displayName, maskedAccount] of [['maribank', 'MariBank', '
     { $setOnInsert: { displayName, maskedAccount, payeeName: 'Sample Payee', enabled: true }, $addToSet: { projectIds: project._id } },
     { upsert: true },
   );
+}
+// Fictional bank checks, so that checkout opens. They go stale after 24 hours: run this again.
+for (const provider of ['maribank', 'cimb']) {
+  const now = new Date();
+  const account = await ensureAccount(provider);
+  const totalUpTo = async (time) => {
+    const credits = await BankTransaction.find({ accountId: account._id, direction: 'in', periodKey: periodKeyOf(time), receiptAt: { $lte: time } }).lean();
+    return credits.reduce((sum, credit) => sum + credit.amountMinor, 0);
+  };
+  // Finish any earlier month first, one month at a time, exactly as a person must.
+  let through = account.reconciledThrough;
+  while (through && periodKeyOf(through) < periodKeyOf(now)) {
+    const next = nextPeriodStart(periodKeyOf(through));
+    const monthEnd = new Date(next - 1);
+    if (monthEnd > through) {
+      await reconcile(provider, { coveredThrough: monthEnd, statementGrossMinor: await totalUpTo(monthEnd) }, actor, now);
+    }
+    through = next;
+  }
+  await reconcile(provider, { coveredThrough: now, statementGrossMinor: await totalUpTo(now) }, actor, now);
 }
 const { key } = await issueCredential(project, { label: 'local demo', scopes: ['payments:create', 'payments:read', 'payments:cancel'] }, actor);
 await mkdir('var', { recursive: true });

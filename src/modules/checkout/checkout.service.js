@@ -3,6 +3,7 @@ import { sha256 } from '../../lib/crypto.js';
 import { withTransaction } from '../../lib/database.js';
 import { AppError } from '../../lib/errors.js';
 import { writeAudit } from '../audit/audit.js';
+import { ensureAccount, ensurePeriod, reserve } from '../capacity/capacity.service.js';
 import { Payment } from '../payments/payment.model.js';
 import { expireIfDue } from '../payments/payment.service.js';
 import { Project } from '../projects/project.model.js';
@@ -35,7 +36,10 @@ export async function selectMethod(payment, methodId) {
   if (!method.available) {
     throw new AppError(409, 'METHOD_UNAVAILABLE', 'That method is not available right now. Choose another one.');
   }
-  // HP-04 must reserve bank capacity here, in this same transaction, before real QR codes are allowed.
+  const account = method.kind === 'manual_qr' ? await ensureAccount(method.provider) : null;
+  if (account) {
+    await ensurePeriod(account._id, new Date());
+  }
   return withTransaction(async (session) => {
     const now = new Date();
     const firstReveal = payment.qrShownAt
@@ -48,6 +52,9 @@ export async function selectMethod(payment, methodId) {
     );
     if (!updated) {
       throw new AppError(409, 'VERSION_CONFLICT', 'This payment just changed. Refresh and try again.');
+    }
+    if (account) {
+      await reserve({ payment: updated, account, expiresAt: updated.expiresAt, now }, session);
     }
     await writeAudit(
       { actorType: 'customer', action: 'checkout.method_selected', entityType: 'payment', entityId: payment.publicId, projectId: payment.projectId, after: { provider: method.provider, methodVersion: method.version } },

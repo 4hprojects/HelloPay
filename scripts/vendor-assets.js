@@ -7,7 +7,7 @@ const FONTS = [
   ['ibm-plex-mono', [400, 500]],
 ];
 const ICONS = [
-  'check', 'circle-check', 'clock', 'copy', 'download', 'eye', 'file-text', 'folder', 'info', 'layout-dashboard',
+  'check', 'circle-check', 'clock', 'copy', 'download', 'eye', 'file-text', 'folder', 'gauge', 'info', 'layout-dashboard',
   'log-out', 'receipt-text', 'search', 'shield', 'timer-off', 'triangle-alert', 'upload', 'landmark', 'circle-x', 'ban',
 ];
 

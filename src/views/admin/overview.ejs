@@ -2,8 +2,12 @@
 <h1>Overview</h1>
 <div class="notice"><%- icon('info') %><div>
   <h2>Sandbox only</h2>
-  <p>Live payments are off and cannot be turned on in this version. Verification, bank limits and email arrive in later phases.</p>
+  <p>Live payments are off and cannot be turned on in this version. Verification and email arrive in later phases.</p>
 </div></div>
+<% if (banks.length) { %><section class="stack">
+  <h2>Bank limits this month</h2>
+  <%- include('../partials/bank-table', { banks }) %>
+</section><% } %>
 <section class="stack">
   <h2>Your access</h2>
   <dl class="facts">
