@@ -14,7 +14,8 @@ import { TransactionAllocation } from '../../src/modules/payments/allocation.mod
 import { Payment, PaymentEvent } from '../../src/modules/payments/payment.model.js';
 import { PaymentMethod } from '../../src/modules/providers/method.model.js';
 import { Refund } from '../../src/modules/review/refund.model.js';
-import { approvePayment, cancelRefund, confirmRefund, findCreditsFor, findTransfersFor, rejectPayment, reopenPayment, requestCorrection, requestRefund } from '../../src/modules/review/review.service.js';
+import { approvePayment, cancelRefund, closeDispute, confirmRefund, findCreditsFor, findTransfersFor, openDispute, rejectPayment, reopenPayment, requestCorrection, requestRefund, reversePayment } from '../../src/modules/review/review.service.js';
+import { EmailMessage } from '../../src/modules/email/email.model.js';
 import { sendProof } from '../helpers/proofs.js';
 
 const context = useApp();
@@ -331,4 +332,74 @@ test('T29: other roles cannot decide, and see no reasons or credits', async () =
     }
   }
   assert.equal((await reload(item)).state, 'pending_manual_verification');
+});
+
+test('T32: a dispute stops refunds, and ends in the state the money shows', async () => {
+  const item = await verifiedPayment();
+  const extra = { reason: 'Customer says the bank account was stolen', codeConfirmed: true };
+  await assert.rejects(openDispute(await input(item, { ...extra, codeConfirmed: false }), FINANCE), { code: 'CODE_REQUIRED' });
+  await assert.rejects(openDispute(await input(item, { ...extra, reason: 'no' }), FINANCE), { code: 'REASON_REQUIRED' });
+  assert.equal((await openDispute(await input(item, extra), FINANCE)).state, 'disputed');
+  await assert.rejects(askRefund(item, 100), { code: 'INVALID_STATE' });
+  const mails = await EmailMessage.countDocuments({ paymentId: item.payment._id });
+  assert.equal((await closeDispute(await input(item, extra), FINANCE)).state, 'verified');
+  assert.equal(await EmailMessage.countDocuments({ paymentId: item.payment._id }), mails, 'the customer is not told "verified" twice');
+
+  const refund = await askRefund(item, 9_900);
+  await confirmRefund(await input(item, { refundId: refund._id, transferId: (await record({ direction: 'out', amountMinor: 9_900 }))._id }), FINANCE);
+  await openDispute(await input(item, extra), FINANCE);
+  assert.equal((await closeDispute(await input(item, extra), FINANCE)).state, 'partially_refunded');
+});
+
+test('T32: a reversal needs the money leaving the same bank, tells everyone, and keeps the history', async () => {
+  const item = await verifiedPayment();
+  const before = await gross();
+  const extra = { reason: 'Bank reversed the transfer after a claim', codeConfirmed: true };
+  const reverse = async (entry, more = {}) => reversePayment(await input(item, { ...extra, transferId: entry?._id, ...more }), FINANCE);
+  await assert.rejects(reverse(null), { code: 'TRANSFER_REQUIRED' });
+  await assert.rejects(reverse(await record({ direction: 'out', amountMinor: 109_800 })), { code: 'TRANSFER_MISMATCH' });
+  await assert.rejects(reverse(await record({ direction: 'out' }, 'cimb')), { code: 'TRANSFER_MISMATCH' });
+  await assert.rejects(reverse(await record({ direction: 'out', receiptAt: minutesAgo(30) })), { code: 'TRANSFER_MISMATCH' });
+  const entry = await record({ direction: 'out' });
+  await assert.rejects(reverse(entry, { codeConfirmed: false }), { code: 'CODE_REQUIRED' });
+  await openDispute(await input(item, extra), FINANCE);
+
+  const results = await Promise.allSettled([reverse(entry), reverse(entry)]);
+  assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
+  const reversed = await reload(item);
+  assert.deepEqual([reversed.state, reversed.holdsOrder], ['reversed', false]);
+  assert.equal(await gross(), before, 'a reversal frees nothing under the cap');
+  assert.ok(reversed.verifiedAt, 'the verification stays in the history');
+  assert.ok(await AuditLog.exists({ action: 'payment.approve', entityId: reversed.publicId }));
+  assert.ok(await AuditLog.exists({ action: 'payment.reverse', entityId: reversed.publicId }));
+  assert.equal(await EmailMessage.countDocuments({ paymentId: item.payment._id, purpose: 'reversed' }), 1);
+  assert.match((await request(context.app).get(item.path)).text, /was reversed/);
+  await assert.rejects(voidTransaction('maribank', entry._id, { reason: WHY, codeConfirmed: true }, FINANCE), { code: 'ENTRY_IN_USE' });
+  await assert.rejects(askRefund(item, 100), { code: 'INVALID_STATE' });
+
+  const other = await verifiedPayment();
+  await assert.rejects(reversePayment(await input(other, { ...extra, transferId: entry._id }), FINANCE), { code: /TRANSFER_/ });
+});
+
+test('dispute pages: only a Finance Admin can use them, with a new code', async () => {
+  const item = await verifiedPayment();
+  const page = `/admin/payments/${item.payment.publicId}`;
+  const reviewer = await signIn(context.app, await makeUser('payment_admin'));
+  assert.doesNotMatch((await reviewer.agent.get(page)).text, /Mark as disputed/);
+  const user = await makeUser('finance_admin');
+  const { agent, secret } = await signIn(context.app, user);
+  const post = async (path, extra = {}) => {
+    await User.collection.updateOne({ _id: user._id }, { $set: { 'mfa.lastStep': 0 } });
+    return postForm(agent, page, `${page}/${path}`, { version: (await reload(item)).version, reason: WHY, code: totpCode(secret, currentStep()), ...extra });
+  };
+  for (const path of ['dispute', 'dispute/close', 'reverse']) {
+    assert.equal((await postForm(reviewer.agent, page, `${page}/${path}`, { version: 1, reason: WHY })).status, 403);
+  }
+  assert.equal((await post('dispute', { code: '' })).status, 422);
+  assert.equal((await post('dispute')).status, 303);
+  assert.match((await agent.get(page)).text, /No money-out entry of exactly PHP 1,099\.00/);
+  const entry = await record({ direction: 'out' });
+  assert.match((await agent.get(page)).text, /Which entry took it back/);
+  assert.equal((await post('reverse', { transfer: String(entry._id) })).status, 303);
+  assert.match((await agent.get(page)).text, /Reversed by the bank/);
 });

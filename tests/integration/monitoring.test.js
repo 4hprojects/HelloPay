@@ -22,7 +22,7 @@ import { runMonitor, startHeartbeat, syncAlerts } from '../../src/modules/monito
 import { OcrJob } from '../../src/modules/ocr/ocr.model.js';
 import { TransactionAllocation } from '../../src/modules/payments/allocation.model.js';
 import { Payment, PaymentEvent } from '../../src/modules/payments/payment.model.js';
-import { approvePayment, confirmRefund, requestRefund } from '../../src/modules/review/review.service.js';
+import { approvePayment, closeDispute, confirmRefund, openDispute, requestRefund, reversePayment } from '../../src/modules/review/review.service.js';
 import { Refund } from '../../src/modules/review/refund.model.js';
 import { WebhookDelivery } from '../../src/modules/webhooks/webhook.model.js';
 import { claimDelivery, configureWebhook } from '../../src/modules/webhooks/webhook.service.js';
@@ -204,6 +204,14 @@ test('the record check passes on real flows and finds every kind of damage', asy
   const refund = await requestRefund(await input(refunded.payment, { amountMinor: 9_900, destination: 'GCash 9876' }), ACTOR);
   const transfer = await bank({ direction: 'out', amountMinor: 9_900 });
   await confirmRefund(await input(refunded.payment, { refundId: refund._id, transferId: transfer._id }), ACTOR);
+  // A disputed partial refund, and a payment the bank took back after a dispute, both agree with the records.
+  const settle = { reason: 'Fictional dispute for the check', codeConfirmed: true };
+  await openDispute(await input(refunded.payment, settle), ACTOR);
+  assert.deepEqual((await checkIntegrity()).problems, []);
+  await closeDispute(await input(refunded.payment, settle), ACTOR);
+  const reversed = await paidPayment();
+  const takenBack = await bank({ direction: 'out' });
+  await reversePayment(await input(reversed.payment, { ...settle, transferId: takenBack._id }), ACTOR);
   const wrong = await bank({ amountMinor: 5_000 });
   await voidTransaction('maribank', wrong._id, { reason: 'Typed twice by mistake', codeConfirmed: true }, ACTOR);
   await makeCheckout(context.app);
@@ -223,6 +231,7 @@ test('the record check passes on real flows and finds every kind of damage', asy
     ['CREDIT_WITHOUT_PAYMENT', () => raw(TransactionAllocation).insertOne({ ...allocation, _id: new mongoose.Types.ObjectId(), paymentId: new mongoose.Types.ObjectId(), bankTransactionId: wrong._id }), () => raw(TransactionAllocation).deleteOne({ bankTransactionId: wrong._id })],
     ['CREDIT_MISMATCH', () => raw(TransactionAllocation).updateOne({ _id: allocation._id }, { $set: { allocatedMinor: 1 } }), () => raw(TransactionAllocation).updateOne({ _id: allocation._id }, { $set: { allocatedMinor: allocation.allocatedMinor } })],
     ['REFUND_STATE', () => raw(Refund).updateOne({ _id: refund._id }, { $set: { state: 'cancelled' } }), () => raw(Refund).updateOne({ _id: refund._id }, { $set: { state: 'sent' } })],
+    ['REFUND_STATE', () => raw(Refund).updateOne({ paymentId: reversed.payment._id }, { $set: { kind: 'refund' } }), () => raw(Refund).updateOne({ paymentId: reversed.payment._id }, { $set: { kind: 'reversal' } })],
     ['REFUND_WITHOUT_TRANSFER', () => raw(Refund).updateOne({ _id: refund._id }, { $set: { bankTransactionId: wrong._id } }), () => raw(Refund).updateOne({ _id: refund._id }, { $set: { bankTransactionId: transfer._id } })],
     ['HISTORY_GAP', () => raw(PaymentEvent).deleteOne({ _id: event._id }), () => raw(PaymentEvent).insertOne(event)],
     ['HISTORY_GAP', () => payments.updateOne({ _id: state._id }, { $inc: { version: 1 } }), () => payments.updateOne({ _id: state._id }, { $inc: { version: -1 } })],

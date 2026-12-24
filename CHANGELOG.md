@@ -1,5 +1,18 @@
 # Changelog
 
+## HP-12 — 2026-12-24
+- Finance Admins can mark a payment as disputed, close the dispute, or record that the bank took the money back. A reversal needs the actual money-out entry and never frees the monthly limit.
+- Choosing a bank stays fast when many customers do it at once. The first load test found waits of up to 4.3 seconds; now the slowest was 1.1 seconds.
+- Without Redis, pages now say that HelloPay is not available instead of showing an error, and recover alone.
+- Added a security test over every admin page and action, and a load test (`npm run test:load`).
+- Added RELEASE_REVIEW.md with the results, an owner checklist and what live use still needs.
+- Verified locally: lint clean, 221 unit and integration tests passed on Node 22 and Node 24, 80 browser tests, the load test and the restore rehearsal passed.
+
+## HP-11 — 2026-12-24
+- Connected HelloRun platform shop orders to the sandbox on a local HelloRun branch. It is off by default, and event payments are unchanged.
+- Added `npm run seed:hellorun`, which registers HelloRun locally and writes its settings to a private file.
+- Verified locally in a browser: a synthetic HelloRun order was paid, reviewed and approved, and HelloRun showed it as paid within a second.
+
 ## HP-10 — 2026-12-24
 - Added health checks once a minute: workers, waiting work, bank checks and limits, unexplained credits, backups, financial records and the server itself. Problems show on the new System health page and the overview.
 - Super Admins get an email when a problem starts or gets worse, at most 10 a day, through the pretend sender.

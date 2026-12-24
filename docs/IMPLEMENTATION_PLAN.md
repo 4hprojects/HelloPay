@@ -1,6 +1,6 @@
 # Phased implementation plan
 
-Status (24 December 2026): HP-00 complete. Owner approved HP-01 to HP-10, local and sandbox only. HP-11 onward needs a further owner go-ahead. Proposed eight-week part-time schedule is illustrative, not a deadline. Each phase requires tests and evidence before next dependent phase.
+Status (24 December 2026): HP-00 complete. Owner approved HP-01 to HP-12, local and sandbox only. HP-13 needs its own release approval. Proposed eight-week part-time schedule is illustrative, not a deadline. Each phase requires tests and evidence before next dependent phase.
 
 | Phase | Scope | Dependencies | Gate |
 |---|---|---|---|
@@ -33,11 +33,13 @@ Per phase: record status, branch/commit, evidence paths, implementation decision
 | HP-04 | Built and tested locally. Alerts and daily counts came in HP-10, entry correction in HP-07 | tests/integration/capacity.test.js, tests/unit/capacity-display.test.js, screenshots/admin-maribank.png |
 | HP-05 | Built and tested locally. Proof stays on local disk until an R2 bucket exists | tests/integration/ocr.test.js, tests/unit/ocr-engine.test.js, screenshots/admin-payment.png |
 | HP-06 | Built and tested locally on fictional receipts. Real layouts are open | tests/unit/validation.test.js, tests/integration/validation.test.js, tests/fixtures/receipts/fields.json, screenshots/admin-payment.png |
-| HP-07 | Built and tested locally with hand-typed bank entries. Statement import, disputes and reversals are open | tests/integration/review.test.js, screenshots/admin-review.png, admin-payment.png, admin-verified.png |
+| HP-07 | Built and tested locally with hand-typed bank entries. Disputes and reversals came in HP-12. Statement import is open | tests/integration/review.test.js, screenshots/admin-review.png, admin-payment.png, admin-verified.png |
 | HP-08 | Built and tested locally with a demo receiver. No real project is connected | tests/integration/webhooks.test.js, tests/unit/webhook-rules.test.js, examples/receiver/, screenshots/admin-updates.png |
 | HP-09 | Complete locally with a pretend sender | tests/integration/email.test.js, EMAIL_QUOTA_MANAGER.md |
 | HP-10 | Built and tested locally. Outside monitoring, scheduled backups and a month-end snapshot are open | tests/integration/monitoring.test.js, reports.test.js, tests/unit/csv.test.js, OPERATIONS.md, screenshots/admin-health.png, admin-reports.png |
-| HP-11 onward | Not started, needs owner go-ahead | |
+| HP-11 | Built and tested locally. HelloRun commit 777c7fb on its local branch `feat/hellopay-shop-pilot`, off by default, not pushed | HelloRun tests/hellopay-shop.unit.test.js and hellopay-shop.integration.test.js, scripts/seed-hellorun.js |
+| HP-12 | Security, load and dispute work done locally. Owner acceptance is open | RELEASE_REVIEW.md, tests/integration/security.test.js, review.test.js, scripts/load-test.js |
+| HP-13 onward | Not started. Needs bank and legal permission and a separate release approval | RELEASE_REVIEW.md |
 
 Decisions made while building:
 - The `created` state is not stored. A payment starts as `awaiting_payment`, matching the API example.
@@ -76,12 +78,30 @@ Decisions made while building:
 - Sales are reported under the bank that received the money, not the one the customer first chose.
 - Restore scripts always use the local container. `db:check` only reads and creates nothing.
 
+- The HelloRun pilot covers platform shop orders only. Event fees go directly to organizers, which HelloPay may not collect.
+- HelloRun keeps its HelloPay records in PostgreSQL in the same transaction as the order. The in-app notice is in MongoDB, so it follows and is repeated until it is stored.
+- When HelloRun gives no answer about an earlier checkout, or HelloPay says it might be paid, the customer returns to that checkout instead of getting a new one.
+- A reversal needs a money-out entry from the bank that received the payment, for everything that was left. It is stored with the refunds as its own kind.
+- Projects are not told about a dispute, only about a reversal, because the money is still here. The status request does show it.
+- Without Redis, limited pages answer 503 instead of running without limits.
+- Choices for one bank run in turn inside the web server, only for speed.
+
+Known issues in HP-12:
+- Provider dispute messages are not received. A person records disputes and reversals by hand.
+- A payment that is reversed after HelloRun shipped the order needs a person. HelloRun only shows the status.
+- Load was measured on one development computer, not on a server.
+
+Known issues in HP-11:
+- Partial refunds stay `paid` in HelloRun, and its reports count the full amount.
+- Not tested against a hosted HelloPay or over HTTPS.
+- On 2026-12-24 a HelloRun seed command wrote five sample users and three sample events into the local HelloPay database, because its address was still set in the shell. Only those sample records were removed.
+
 Known issues in HP-10:
 - If the machine or MongoDB is down, nothing alerts anyone. An outside service must watch `/readyz` before live use.
 - Backups are not scheduled, not copied elsewhere and never deleted automatically.
 - Backup and restore work only with the local container. If the app uses a remote MongoDB, that database has no backup here.
 - Reports read live records. A month-end snapshot is not built, so removing an old bank entry changes an old month.
-- Fees, disputes and reversals are not in the reports, because nothing records them yet.
+- Bank and provider fees are not in the reports, because nothing records them.
 - Machine checks measure the whole machine, not the limits of a container.
 - On 2026-12-24 a development check connected to a remote MongoDB that had been added to `.env`, and created empty HelloPay collections and indexes there. No records were written. The scripts were changed so that this cannot repeat.
 
@@ -100,7 +120,6 @@ Known issues in HP-08:
 Known issues in HP-07:
 - Approval trusts the person who typed the bank entry. With one person, nobody else checks it.
 - Money of the wrong amount cannot verify a payment. Record it, return it from the bank app, and record the money out.
-- Disputes and reversals have states but no screens yet. They must exist before PayPal or live use (T32).
 
 Known issues in HP-06:
 - Measured on ten fictional receipts, 60 fields: 58 exact, 1 left empty, 1 wrong (`IB` read as `1B`, marked unsure). This says nothing yet about real GCash, Maya, MariBank or CIMB receipts.
@@ -117,4 +136,4 @@ Known issues in HP-05:
 Known issues in HP-04:
 - Many abandoned checkouts can fill a bank until the next check. Checking more often frees the room.
 
-Rollback: these phases have no deployed data. Return to an earlier commit and use a new database. The only migration is in HP-07: startup replaces one index on bank_reconciliations, and can run again safely. HP-04 only adds collections: receiving_accounts, bank_usage_periods, checkout reservations, bank transactions and bank reconciliations. HP-05 adds ocr_jobs and ocr_results. HP-06 adds proof_checks, filled for older proofs when the worker starts. HP-07 adds transaction_allocations and refunds. HP-10 adds worker_heartbeats, system_state, alerts and operation_records. Code from before HP-10 ignores the hold on a restored copy, so do not run it there. HP-09 adds email_outbox, email_usage, email_events and mock_provider_emails; earlier code ignores them and sends no email. HP-08 adds webhook_deliveries and a webhook field on projects; code from before HP-08 ignores both and sends no updates. Code from before HP-07 would count removed bank entries again, so do not go back once an entry was removed. Code from before HP-05 cannot open encrypted proof images, so keep HP-05 or later once new proofs exist.
+Rollback: these phases have no deployed data. HP-12 adds a `kind` field to refunds; code from before HP-12 would show a reversal as a refund. For HP-11, turn off `HELLOPAY_SHOP_ENABLED` in HelloRun and keep its tables. Return to an earlier commit and use a new database. The only migration is in HP-07: startup replaces one index on bank_reconciliations, and can run again safely. HP-04 only adds collections: receiving_accounts, bank_usage_periods, checkout reservations, bank transactions and bank reconciliations. HP-05 adds ocr_jobs and ocr_results. HP-06 adds proof_checks, filled for older proofs when the worker starts. HP-07 adds transaction_allocations and refunds. HP-10 adds worker_heartbeats, system_state, alerts and operation_records. Code from before HP-10 ignores the hold on a restored copy, so do not run it there. HP-09 adds email_outbox, email_usage, email_events and mock_provider_emails; earlier code ignores them and sends no email. HP-08 adds webhook_deliveries and a webhook field on projects; code from before HP-08 ignores both and sends no updates. Code from before HP-07 would count removed bank entries again, so do not go back once an entry was removed. Code from before HP-05 cannot open encrypted proof images, so keep HP-05 or later once new proofs exist.

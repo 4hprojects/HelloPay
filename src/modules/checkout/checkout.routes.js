@@ -3,6 +3,7 @@ import multer from 'multer';
 import QRCode from 'qrcode';
 import { config } from '../../config/index.js';
 import { AppError, notFound } from '../../lib/errors.js';
+import { inTurn } from '../../lib/in-turn.js';
 import { noStore, sameOrigin } from '../../middleware/security.js';
 import { canSubmitProof, submitProof } from '../evidence/proof.service.js';
 import { listMethods } from '../providers/providers.js';
@@ -89,7 +90,8 @@ export function createCheckoutRouter(limiters) {
 
   router.post('/method', express.urlencoded({ extended: false, limit: '5kb' }), async (req, res) => {
     try {
-      await selectMethod(req.checkout.payment, req.body?.method);
+      // Customers of one bank share a counter, so a rush for the same bank goes one by one.
+      await inTurn(`method:${req.body?.method}`, () => selectMethod(req.checkout.payment, req.body?.method));
     } catch (error) {
       if (!(error instanceof AppError)) {
         throw error;

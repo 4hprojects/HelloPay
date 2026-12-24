@@ -20,6 +20,9 @@ function normalizeError(error) {
   if (error instanceof AppError) {
     return error;
   }
+  if (error?.cause instanceof AppError) {
+    return error.cause; // the rate limit store wraps our error
+  }
   if (error?.type === 'entity.parse.failed') {
     return new AppError(400, 'INVALID_JSON', 'The request body is not valid JSON.');
   }

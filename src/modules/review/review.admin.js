@@ -25,16 +25,21 @@ import {
   approvePayment,
   assessPayment,
   cancelRefund,
+  closeDispute,
   confirmRefund,
   findCreditsFor,
+  findReversalsFor,
   findTransfersFor,
   needsExtraConfirmation,
+  openDispute,
   REFUND_STATES,
   rejectPayment,
   REOPEN_STATES,
   reopenPayment,
   requestCorrection,
   requestRefund,
+  REVERSAL_STATES,
+  reversePayment,
   REVIEW_STATES,
 } from './review.service.js';
 
@@ -146,6 +151,9 @@ export function createReviewRouter() {
       const allocation = await TransactionAllocation.findOne({ paymentId: payment._id }).lean();
       const open = refunds.find((refund) => refund.state === 'requested') ?? null;
       const assessment = reviewing ? await assessPayment(payment) : null;
+      const credit = allocation && (await BankTransaction.findById(allocation.bankTransactionId).lean());
+      const leftMinor = allocation ? allocation.allocatedMinor - refunds.filter((refund) => refund.state === 'sent').reduce((sum, refund) => sum + refund.amountMinor, 0) : 0;
+      const canReverse = Boolean(allocation) && REVERSAL_STATES.includes(payment.state);
       review = {
         reviewing,
         assessment,
@@ -153,11 +161,13 @@ export function createReviewRouter() {
         canReopen: REOPEN_STATES.includes(payment.state),
         canRefund: REFUND_STATES.includes(payment.state),
         credits: payment.qrShownAt ? await findCreditsFor(payment) : { matched: null, candidates: [] },
-        allocation: allocation && { ...allocation, credit: await BankTransaction.findById(allocation.bankTransactionId).lean() },
+        allocation: allocation && { ...allocation, credit },
         refunds,
         open,
         transfers: open ? await findTransfersFor(open) : [],
-        leftMinor: allocation ? allocation.allocatedMinor - refunds.filter((refund) => refund.state === 'sent').reduce((sum, refund) => sum + refund.amountMinor, 0) : 0,
+        canReverse,
+        reversals: canReverse ? await findReversalsFor(payment, credit, leftMinor) : [],
+        leftMinor,
       };
     }
     res.status(error?.status ?? 200).render('admin/payment', {
@@ -208,6 +218,11 @@ export function createReviewRouter() {
     confirmRefund({ ...input, refundId: idOf(req.params.refund), transferId: idOf(req.body.transfer) }, actorOf(req))));
   router.post('/:id/refunds/:refund/cancel', ...act('cancel', 'refunds.manage', (req, input) =>
     cancelRefund({ ...input, refundId: idOf(req.params.refund) }, actorOf(req))));
+
+  router.post('/:id/dispute', ...act('dispute', 'refunds.manage', (req, input) => openDispute(input, actorOf(req))));
+  router.post('/:id/dispute/close', ...act('undispute', 'refunds.manage', (req, input) => closeDispute(input, actorOf(req))));
+  router.post('/:id/reverse', ...act('reverse', 'refunds.manage', (req, input) =>
+    reversePayment({ ...input, transferId: idOf(req.body.transfer) }, actorOf(req))));
 
   router.get('/:id/proofs/:attempt/image', requirePermission('proofs.read'), async (req, res) => {
     const payment = await findPayment(req);

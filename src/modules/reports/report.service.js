@@ -180,7 +180,7 @@ async function exportRefunds(filters) {
     header: ['Payment ID', 'Project', 'Order', 'Status', 'Currency', 'Amount', 'Reason', 'Requested (Manila)', 'Closed (Manila)'],
     rows: refunds.map((refund) => {
       const payment = payments.get(String(refund.paymentId));
-      return [payment?.publicId, slugs.get(String(refund.projectId)), payment?.orderId, refund.state, refund.currency, plainMoney(refund.amountMinor), refund.reason, stamp(refund.createdAt), stamp(refund.closedAt)];
+      return [payment?.publicId, slugs.get(String(refund.projectId)), payment?.orderId, refund.kind === 'reversal' ? 'reversed' : refund.state, refund.currency, plainMoney(refund.amountMinor), refund.reason, stamp(refund.createdAt), stamp(refund.closedAt)];
     }),
   };
 }

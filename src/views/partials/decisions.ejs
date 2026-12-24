@@ -72,10 +72,10 @@
 </form><% } %>
 
 <% if (refunds.length) { %><section class="stack">
-  <h2>Refunds</h2>
-  <div class="table-scroll" role="region" aria-label="Refunds" tabindex="0"><table>
+  <h2>Money returned</h2>
+  <div class="table-scroll" role="region" aria-label="Money returned" tabindex="0"><table>
     <thead><tr><th scope="col">Requested</th><th scope="col">Status</th><th scope="col" class="num">Amount</th><th scope="col">To</th><th scope="col">Reason</th></tr></thead>
-    <tbody><% for (const refund of refunds) { %><tr><td><%= formatDate(refund.createdAt) %></td><td><%= ({ requested: 'Not sent yet', sent: 'Sent', cancelled: 'Cancelled' })[refund.state] %></td><td class="num"><%= formatMoney(refund.amountMinor, refund.currency) %></td><td><%= refund.destination %></td><td><%= refund.reason %></td></tr><% } %></tbody>
+    <tbody><% for (const refund of refunds) { %><tr><td><%= formatDate(refund.createdAt) %></td><td><%= refund.kind === 'reversal' ? 'Reversed by the bank' : ({ requested: 'Refund not sent yet', sent: 'Refund sent', cancelled: 'Refund cancelled' })[refund.state] %></td><td class="num"><%= formatMoney(refund.amountMinor, refund.currency) %></td><td><%= refund.destination %></td><td><%= refund.reason %></td></tr><% } %></tbody>
   </table></div>
 </section><% } %>
 
@@ -114,6 +114,37 @@
   <%- include('code-field', { prefix: 'refund' }) %>
   <div><button class="hp-button hp-button-primary" type="submit">Request refund</button></div>
 </form><% } %>
+
+<% if (review.canReverse && can('refunds.manage')) { const disputed = payment.state === 'disputed'; %>
+<hr class="rule">
+<section class="stack" id="dispute">
+  <h2>Dispute or reversal</h2>
+  <form class="stack narrow" method="post" action="<%= base %>/dispute<%= disputed ? '/close' : '' %>">
+    <h3><%= disputed ? 'The dispute ended and we kept the money' : 'Someone disputes this payment' %></h3>
+    <% if (!disputed) { %><p class="muted">Refunds stop until the dispute is settled. The project is not told yet, because the money is still here.</p><% } %>
+    <%- include('form-error', { error: problem(disputed ? 'undispute' : 'dispute') }) %>
+    <%- hidden %>
+    <div class="field"><label for="dispute-reason"><%= disputed ? 'How did it end?' : 'Who disputes it, and why?' %></label><textarea id="dispute-reason" name="reason" rows="3" minlength="10" maxlength="500" required><%= typed(disputed ? 'undispute' : 'dispute', 'reason') %></textarea></div>
+    <%- include('code-field', { prefix: 'dispute' }) %>
+    <div><button class="hp-button hp-button-secondary" type="submit"><%= disputed ? 'Close dispute' : 'Mark as disputed' %></button></div>
+  </form>
+  <form class="stack narrow" method="post" action="<%= base %>/reverse">
+    <h3>The bank took the money back</h3>
+    <%- include('form-error', { error: problem('reverse') }) %>
+    <% if (!review.reversals.length) { %>
+    <p>No money-out entry of exactly <%= formatMoney(review.leftMinor, payment.currency) %> from the same bank is recorded. If the bank took it back, record it under <a href="/admin/limits">Bank limits</a> as money out, then come back.</p>
+    <% } else { %>
+    <p class="muted">This cannot be undone. The project and the customer are told, and the order may be paid again.</p>
+    <%- hidden %>
+    <fieldset class="methods"><legend class="label">Which entry took it back?</legend>
+      <% for (const entry of review.reversals) { %><label class="method"><input type="radio" name="transfer" value="<%= entry._id %>" required><span><%= creditText(entry) %></span></label><% } %>
+    </fieldset>
+    <div class="field"><label for="reverse-reason">Reason</label><textarea id="reverse-reason" name="reason" rows="3" minlength="10" maxlength="500" required><%= typed('reverse', 'reason') %></textarea></div>
+    <%- include('code-field', { prefix: 'reverse' }) %>
+    <div><button class="hp-button hp-button-primary" type="submit">Record reversal</button></div>
+    <% } %>
+  </form>
+</section><% } %>
 <% } %>
 
 <section class="stack">

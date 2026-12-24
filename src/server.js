@@ -5,7 +5,7 @@ import { connectDatabase, disconnectDatabase } from './lib/database.js';
 import { logger } from './lib/logger.js';
 import { startMonitor } from './modules/monitoring/monitor.service.js';
 
-const redis = config.redisUrl ? new Redis(config.redisUrl, { maxRetriesPerRequest: 2 }) : null;
+const redis = config.redisUrl ? new Redis(config.redisUrl, { maxRetriesPerRequest: 2, commandTimeout: 2000 }) : null;
 redis?.on('error', (error) => logger.error('redis error', { message: error.message }));
 
 await connectDatabase(config.mongoUri); // the session store needs an open connection

@@ -73,8 +73,13 @@ async function checkMoney(add, session) {
     const total = sent.reduce((sum, refund) => sum + refund.amountMinor, 0);
     const open = own.some((refund) => refund.state === 'requested');
     const expected = open ? 'refund_pending' : total === 0 ? 'verified' : total === payment.amountMinor ? 'refunded' : 'partially_refunded';
-    if (total > payment.amountMinor || (!['disputed', 'reversed'].includes(payment.state) && payment.state !== expected)) {
-      add('REFUND_STATE', payment.publicId, `is ${payment.state}, but its refunds say ${expected}`);
+    const reversed = sent.some((refund) => refund.kind === 'reversal');
+    const agrees = {
+      reversed: reversed && total === payment.amountMinor,
+      disputed: !open && !reversed && total < payment.amountMinor,
+    }[payment.state] ?? (!reversed && payment.state === expected);
+    if (total > payment.amountMinor || !agrees) {
+      add('REFUND_STATE', payment.publicId, `is ${payment.state}, but its refunds and reversals say ${reversed ? 'reversed' : expected}`);
     }
     if (sent.some((refund) => !good(entries.get(String(refund.bankTransactionId)), 'out', refund.amountMinor, refund.currency))) {
       add('REFUND_WITHOUT_TRANSFER', payment.publicId, 'has a sent refund without a matching money-out entry');

@@ -18,6 +18,7 @@ import { Refund } from './refund.model.js';
 export const REVIEW_STATES = Object.freeze(['pending_manual_verification', 'review_required']);
 export const REOPEN_STATES = Object.freeze(['expired', 'cancelled', 'rejected', 'correction_required']);
 export const REFUND_STATES = Object.freeze(['verified', 'partially_refunded']);
+export const REVERSAL_STATES = Object.freeze(['verified', 'partially_refunded', 'disputed']);
 const MIN_REASON = 10;
 
 const refuse = (status, code, message) => new AppError(status, code, message);
@@ -306,11 +307,86 @@ export async function cancelRefund({ paymentId, version, refundId, reason }, act
   const note = requireReason(reason, 'Say why you cancel the refund');
   return withTransaction(async (session) => {
     const { payment, refund } = await closeRefund({ paymentId, version, refundId }, 'cancelled', {}, session, actor);
-    const updated = await transition(payment, (await sentTotal(payment._id, session)) > 0 ? 'partially_refunded' : 'verified', { actor, reason: note, announce: false }, session);
+    const updated = await transition(payment, await settledState(payment, session), { actor, reason: note, announce: false }, session);
     await writeAudit(
       { ...actor, action: 'refund.cancel', entityType: 'payment', entityId: payment.publicId, projectId: payment.projectId, after: { refundId: String(refund._id), state: updated.state }, reason: note },
       session,
     );
     return updated;
   });
+}
+
+const settledState = async (payment, session) => ((await sentTotal(payment._id, session)) > 0 ? 'partially_refunded' : 'verified');
+
+/** Mark that a customer or bank contests a verified payment. Refunds stop until it is settled. */
+export async function openDispute({ paymentId, version, reason, codeConfirmed }, actor) {
+  const note = requireReason(reason, 'Say who disputes the payment and why');
+  requireCode(codeConfirmed);
+  return decide({ paymentId, version, from: REFUND_STATES, to: 'disputed', action: 'dispute.open', reason: note }, actor);
+}
+
+/** The dispute ended and the money stayed. */
+export async function closeDispute({ paymentId, version, reason, codeConfirmed }, actor) {
+  const note = requireReason(reason, 'Say how the dispute ended');
+  requireCode(codeConfirmed);
+  return withTransaction(async (session) => {
+    const payment = await loadCurrent(paymentId, version, ['disputed'], session);
+    // Projects and customers already heard "verified" once, so this is not announced again.
+    const updated = await transition(payment, await settledState(payment, session), { actor, reason: note, announce: false }, session);
+    await writeAudit(
+      { ...actor, action: 'dispute.close', entityType: 'payment', entityId: payment.publicId, projectId: payment.projectId, before: { state: payment.state }, after: { state: updated.state }, reason: note },
+      session,
+    );
+    return updated;
+  });
+}
+
+const reversalFilter = (payment, credit, leftMinor) => ({
+  direction: 'out', voidedAt: null, accountId: credit.accountId, amountMinor: leftMinor, currency: payment.currency, receiptAt: { $gte: credit.receiptAt },
+});
+
+/** Money-out entries that could be the reversal: same bank, everything that was left, after the credit, unused. */
+export async function findReversalsFor(payment, credit, leftMinor) {
+  const entries = await BankTransaction.find(reversalFilter(payment, credit, leftMinor)).sort({ receiptAt: -1 }).limit(20).lean();
+  const used = await Refund.distinct('bankTransactionId', { bankTransactionId: { $in: entries.map((item) => item._id) } });
+  return entries.filter((item) => !used.some((id) => id.equals(item._id)));
+}
+
+/** Record that the bank took the money back. It needs the actual money-out entry. Monthly gross stays as it was. */
+export async function reversePayment({ paymentId, version, transferId, reason, codeConfirmed }, actor) {
+  const note = requireReason(reason, 'Say why the payment was reversed');
+  requireCode(codeConfirmed);
+  if (!transferId) {
+    throw refuse(422, 'TRANSFER_REQUIRED', 'Choose the recorded money-out entry that took this money back.');
+  }
+  try {
+    return await withTransaction(async (session) => {
+      const payment = await loadCurrent(paymentId, version, REVERSAL_STATES, session);
+      const allocation = await TransactionAllocation.findOne({ paymentId: payment._id }).session(session);
+      const credit = await BankTransaction.findById(allocation.bankTransactionId).session(session);
+      const left = allocation.allocatedMinor - (await sentTotal(payment._id, session));
+      const entry = await BankTransaction.findOneAndUpdate({ ...reversalFilter(payment, credit, left), _id: transferId }, { $inc: { version: 1 } }, { session });
+      if (!entry) {
+        throw refuse(422, 'TRANSFER_MISMATCH', `That entry is not ${formatMoney(left, payment.currency)} leaving the same bank after this payment arrived.`);
+      }
+      const [reversal] = await Refund.create(
+        [{
+          kind: 'reversal', paymentId: payment._id, projectId: payment.projectId, amountMinor: left, currency: payment.currency, reason: note,
+          destination: 'Taken back by the bank', requestedBy: actor.actorId, state: 'sent', bankTransactionId: entry._id, closedBy: actor.actorId, closedAt: new Date(),
+        }],
+        { session },
+      );
+      const updated = await transition(payment, 'reversed', { actor, reason: note, set: { holdsOrder: false } }, session);
+      await writeAudit(
+        { ...actor, action: 'payment.reverse', entityType: 'payment', entityId: payment.publicId, projectId: payment.projectId, before: { state: payment.state }, after: { state: updated.state, refundId: String(reversal._id), bankTransactionId: String(entry._id), amountMinor: left }, reason: note },
+        session,
+      );
+      return updated;
+    });
+  } catch (error) {
+    if (isDuplicateKey(error)) {
+      throw refuse(409, 'TRANSFER_USED', 'That money-out entry already belongs to another refund or reversal.');
+    }
+    throw error;
+  }
 }

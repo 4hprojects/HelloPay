@@ -14,7 +14,7 @@ export const TRANSITIONS = Object.freeze({
   verified: ['refund_pending', 'disputed', 'reversed'],
   refund_pending: ['verified', 'partially_refunded', 'refunded'],
   partially_refunded: ['refund_pending', 'disputed', 'reversed'],
-  disputed: ['verified', 'reversed'],
+  disputed: ['verified', 'partially_refunded', 'reversed'],
   refunded: [],
   reversed: [],
 });

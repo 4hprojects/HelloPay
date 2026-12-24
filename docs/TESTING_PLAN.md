@@ -44,7 +44,7 @@ Release: all critical tests pass, no unresolved critical security/financial inte
 
 ## Results
 
-Run on 2026-12-24, Node 22.23.1, local sandbox, synthetic data: `npm test` 212 passed, `npm run test:e2e` 80 passed (16 more are screenshot captures, skipped by default). Cases not listed have not been run.
+Run on 2026-12-24, Node 22.23.1, local sandbox, synthetic data: `npm test` 221 passed, also on Node 24.24.0. `npm run test:e2e` 80 passed (16 more are screenshot captures, skipped by default). Every case has been run at least partly.
 
 | ID | Result | Evidence |
 |---|---|---|
@@ -63,7 +63,9 @@ Run on 2026-12-24, Node 22.23.1, local sandbox, synthetic data: `npm test` 212 p
 | T27 | Pass | tests/integration/checkout.test.js |
 | T28 | Pass | tests/unit/payment-rules.test.js, webhook-rules.test.js |
 | T29 | Pass: page access denied and audited. Decisions and refunds denied to other roles | tests/integration/auth.test.js, review.test.js |
-| T30 | Pass locally: database and proof images restored and matched, records agree, the copy is held until checked, and jobs, updates and emails recover. Loss of Redis alone was not tested | scripts/rehearse-restore.sh, tests/integration/monitoring.test.js, ocr.test.js, webhooks.test.js, email.test.js |
+| T30 | Pass locally: database and proof images restored and matched, records agree, the copy is held until checked, and jobs, updates and emails recover. Without Redis, pages answer 503 and recover alone | scripts/rehearse-restore.sh, tests/integration/security.test.js, tests/integration/monitoring.test.js, ocr.test.js, webhooks.test.js, email.test.js |
 | T31 | Partial: late money handled, wrong amounts never verify and stay recorded. Combined credits are not supported | tests/integration/review.test.js |
+| T32 | Partial: disputes and reversals recorded by hand, with event, email and full history. No PayPal messages, because there is no PayPal connection | tests/integration/review.test.js, monitoring.test.js |
 | T33 | Pass | tests/integration/checkout.test.js |
 | T34 | Pass by automated checks. No screen reader or real phone tested | tests/e2e/checkout.spec.js |
+| T35 | Pass on one development computer | scripts/load-test.js, RELEASE_REVIEW.md |

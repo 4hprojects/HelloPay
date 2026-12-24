@@ -3,7 +3,7 @@
 Approved planning baseline v1.0, 12 December 2026. Internal payment orchestration for 4HProjects and its Hello ecosystem. Proposed checkout URL: https://hellopay.hellodeploy.online (not verified deployed).
 
 ## Start here
-Read AGENTS.md, then docs/IMPLEMENTATION_PLAN.md for phase status. HP-00 to HP-10 are built: a local sandbox with admin sign-in, a payment API, customer checkout, monthly bank limits, receipt reading with automatic checks, approval and refund records based on bank money, signed updates to projects, customer emails through a pretend sender, reports, and health alerts. It cannot take real money or send real email, and no real project is connected yet.
+Read AGENTS.md, then docs/IMPLEMENTATION_PLAN.md for phase status. HP-00 to HP-12 are built, with owner acceptance open: a local sandbox with admin sign-in, a payment API, customer checkout, monthly bank limits, receipt reading with automatic checks, approval, refund, dispute and reversal records based on bank money, signed updates to projects, customer emails through a pretend sender, reports, and health alerts. It cannot take real money or send real email, and HelloRun is connected only on a local branch. See docs/RELEASE_REVIEW.md for what live use still needs.
 
 ## Run it locally
 Needs Docker and Node 22.13 or later (`nvm use`).
@@ -34,6 +34,7 @@ npm test                 # unit and integration
 npx playwright install chromium-headless-shell
 npm run test:e2e         # browser, accessibility and layout
 npm run screenshots      # browser suite, and refreshes docs/screenshots/
+npm run test:load        # speed with many customers, on its own temporary database
 npm run db:check         # financial records and proof images agree (only reads)
 npm run db:rehearse      # encrypted backup, restore and comparison
 ```
@@ -49,6 +50,7 @@ Manual QR Ph (MariBank/CIMB), eligible international PayPal payments, proof inge
 - CHECKOUT_WORKFLOW.md, PAYMENT_PROVIDERS.md, BANK_LIMIT_MANAGER.md: checkout.
 - OCR_NORMALIZATION.md, INTELLIGENT_VALIDATION.md, PAYMENT_VERIFICATION.md, RECONCILIATION.md: financial integrity.
 - WEBHOOKS.md and EMAIL_QUOTA_MANAGER.md: independent notification channels.
+- RELEASE_REVIEW.md: security review, load results, owner checklist and what live use needs.
 - OPERATIONS.md: daily work, alerts, backup and restore steps.
 - ADMIN_DASHBOARD.md, SECURITY.md, TESTING_PLAN.md, DEPLOYMENT.md, INTEGRATION_GUIDE.md: operations.
 - DESIGN_SYSTEM.md and screenshots/: visual design. openapi.json: API contract as built.

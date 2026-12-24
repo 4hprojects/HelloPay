@@ -4,12 +4,13 @@ import { appendOnly } from '../../lib/database.js';
 
 const fixed = (type, extra = {}) => ({ type, required: true, immutable: true, ...extra });
 
-/** A refund that a person sends from the bank. HelloPay never moves money. */
+/** Money that went back to a customer: a refund a person sent, or a payment the bank reversed. HelloPay never moves money. */
 const schema = new mongoose.Schema(
   {
     environment: { type: String, default: config.environment, immutable: true },
     paymentId: fixed(mongoose.ObjectId),
     projectId: fixed(mongoose.ObjectId),
+    kind: { type: String, enum: ['refund', 'reversal'], default: 'refund', immutable: true },
     amountMinor: fixed(Number, { min: 1, validate: Number.isSafeInteger }),
     currency: fixed(String),
     reason: fixed(String, { maxlength: 500 }),
