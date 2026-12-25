@@ -1,5 +1,12 @@
 # Changelog
 
+## IMP-6: scale check and close-out — 2026-12-25
+- Added `npm run test:scale`: it times reports, lists and the financial record check with about five years of records.
+- Fixed: the record check could stop the web server from answering for over a second with that much data.
+- Lists of projects in the admin pages now show only the current environment.
+- Documents were brought up to date, with a new list of what live use still needs in RELEASE_REVIEW.md.
+- Verified locally: lint clean, 0 known vulnerabilities, 263 unit and integration tests on Node 22 and Node 24, 100 browser tests, the load and scale tests, the record check and the staging smoke test passed.
+
 ## IMP-5: key replacement and supply chain — 2026-12-25
 - `ENCRYPTION_KEY` can be replaced. Old keys go in `ENCRYPTION_KEYS_OLD` and only open data. `scripts/rekey.js` closes all data and proof images again with the new key, and can be stopped and started again.
 - Hashes that find repeated references have their own key, `HASH_KEY`. It must be set before old keys are used, and it must stay the same.

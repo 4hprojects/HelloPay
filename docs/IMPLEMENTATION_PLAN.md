@@ -1,6 +1,6 @@
 # Phased implementation plan
 
-Status (24 December 2026): HP-00 complete. Owner approved HP-01 to HP-12, local and sandbox only. HP-13 needs its own release approval. Proposed eight-week part-time schedule is illustrative, not a deadline. Each phase requires tests and evidence before next dependent phase.
+Status (25 December 2026): HP-00 to HP-12 are built, and so are the improvement phases IMP-1 to IMP-6, all local and sandbox only. Owner acceptance is open. HP-13 needs its own release approval. Proposed eight-week part-time schedule is illustrative, not a deadline. Each phase requires tests and evidence before next dependent phase.
 
 | Phase | Scope | Dependencies | Gate |
 |---|---|---|---|
@@ -24,7 +24,7 @@ Per phase: record status, branch/commit, evidence paths, implementation decision
 
 ## Improvement phases (review of December 2026)
 
-The owner approved these on 2026-12-25 after a full review. The findings R01 to R16 are in AUDIT_REPORT.md. They are local and sandbox only, and do not replace HP-13.
+The owner approved these on 2026-12-25 after a full review. The findings R01 to R18 are in AUDIT_REPORT.md. They are local and sandbox only, and do not replace HP-13.
 
 | Phase | Scope | Status |
 |---|---|---|
@@ -33,7 +33,7 @@ The owner approved these on 2026-12-25 after a full review. The findings R01 to 
 | IMP-3 | Bookkeeping and project contract: R09, R10, R15 | Built and tested locally |
 | IMP-4 | Daily work and checkout: R11, R14 | Built and tested locally |
 | IMP-5 | Key replacement and supply chain: R12, R13, R18 | Built and tested locally. The new CI jobs have not run on GitHub yet |
-| IMP-6 | Scale check and close-out: R16 | Not started |
+| IMP-6 | Scale check and close-out: R16 | Built and tested locally |
 
 ## Phase record
 
@@ -114,7 +114,7 @@ Known issues in HP-11:
 
 Known issues in HP-10:
 - If the machine or MongoDB is down, nothing alerts anyone. An outside service must watch `/readyz` before live use.
-- Backups are not scheduled, not copied elsewhere and never deleted automatically.
+- Local backups are not scheduled, not copied elsewhere and never deleted automatically. Staging does all three, but the copy to R2 has not been used with a real bucket.
 - Backup and restore work only with the local container. If the app uses a remote MongoDB, that database has no backup here.
 - Reports read live records, so removing an old bank entry changes an old month. IMP-3 keeps a fixed copy of closed months.
 - Bank and provider fees are not in the reports, because nothing records them.
@@ -188,3 +188,14 @@ Decisions in IMP-5:
 - The image uses Node 24. CI still tests Node 22 and 24.
 
 Rollback of IMP-5: without a key replacement, earlier code reads everything. After one, earlier code cannot read data that still has the old key, and it makes hashes that match nothing. Do not run code from before IMP-5 after a key replacement. Restore the backup that `rekey` made, together with the old key, instead.
+
+Decisions in IMP-6:
+- `npm run test:scale` measures with 60,000 payments, about five years at the monthly cap of two banks. Only one read was slow: the record check compared every payment with every refund, and the web server answered nobody for 1.3 seconds. It now takes 0.5 seconds at most in one step. Nothing else was changed for speed.
+- The audit field `sameperson` keeps its spelling, because old audit entries cannot be changed.
+
+Known issues after IMP-6:
+- The record check reads everything in one transaction, which MongoDB ends after 60 seconds. It took about 3 seconds with five years of data on a development computer. Repeat the test on the real server.
+- The new weekly CI job and Dependabot start only after a push to GitHub.
+- HelloRun does not use `refundedMinor` yet.
+
+Rollback of IMP-6: no data changes.

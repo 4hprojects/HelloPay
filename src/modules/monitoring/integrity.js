@@ -54,6 +54,7 @@ async function checkMoney(add, session) {
   ];
   const used = [...allocations.map((item) => item.bankTransactionId), ...refunds.map((item) => item.bankTransactionId).filter(Boolean)];
   const entries = new Map((await BankTransaction.find({ _id: { $in: used } }).session(session).lean()).map((entry) => [String(entry._id), entry]));
+  const refundsOf = Map.groupBy(refunds, (refund) => String(refund.paymentId));
   const byPayment = new Map(allocations.map((item) => [String(item.paymentId), item]));
   const good = (entry, direction, amountMinor, currency) =>
     entry && !entry.voidedAt && entry.direction === direction && entry.amountMinor === amountMinor && entry.currency === currency;
@@ -68,7 +69,7 @@ async function checkMoney(add, session) {
     if (allocation.allocatedMinor !== payment.amountMinor || !good(entries.get(String(allocation.bankTransactionId)), 'in', payment.amountMinor, payment.currency)) {
       add('CREDIT_MISMATCH', payment.publicId, 'its bank credit is missing, removed or of another amount');
     }
-    const own = refunds.filter((refund) => refund.paymentId.equals(payment._id));
+    const own = refundsOf.get(String(payment._id)) ?? [];
     const sent = own.filter((refund) => refund.state === 'sent');
     const total = sent.reduce((sum, refund) => sum + refund.amountMinor, 0);
     const open = own.some((refund) => refund.state === 'requested');

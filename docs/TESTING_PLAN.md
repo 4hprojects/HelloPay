@@ -44,7 +44,7 @@ Release: all critical tests pass, no unresolved critical security/financial inte
 
 ## Results
 
-Run on 2026-12-24, Node 22.23.1, local sandbox, synthetic data: `npm test` 221 passed, also on Node 24.24.0. `npm run test:e2e` 80 passed (16 more are screenshot captures, skipped by default). Every case has been run at least partly.
+Run on 2026-12-25, Node 22.23.1, local sandbox, synthetic data: `npm test` 263 passed, also on Node 24.24.0. `npm run test:e2e` 100 passed (16 more are screenshot captures, skipped by default). Every case has been run at least partly.
 
 | ID | Result | Evidence |
 |---|---|---|

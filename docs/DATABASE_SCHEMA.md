@@ -1,5 +1,7 @@
 # Database schema and invariants
 
+This page is the approved baseline. The models in `src/modules` are what is built. Main differences: `proof_checks` replaces `validation_findings`; roles are stored inside `users`; `bank_reconciliations` replaces `bank_statements` until statements can be imported; `webhook_deliveries` and `email_outbox` hold both the message and its deliveries; `email_usage` is one row per account; settings are stored on the bank account and payment method. Added: `ocr_jobs`, `month_closings`, `alerts`, `operation_records`, `worker_heartbeats` and `system_state`.
+
 Common fields: _id, environment, createdAt, updatedAt, version; projectId on tenant objects; accountId on bank ledger objects. Store UTC instants, period key Asia/Manila YYYY-MM, amounts as integer minor units (safe integer bounds or BSON Long), ISO currency. Never aggregate mixed currencies without recorded conversion.
 
 | Collection | Key fields | Index / invariant |
