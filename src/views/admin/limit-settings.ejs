@@ -1,0 +1,15 @@
+<% const { account } = bank; const base = `/admin/limits/${bank.provider}`; const s = values ?? {}; const failed = Boolean(values); %>
+<%- include('../partials/admin-start', { title, section: '/admin/limits' }) %>
+<div><a href="<%= base %>"><%= bank.name %></a><h1><%= title %></h1></div>
+<form class="stack narrow" method="post" action="<%= base %>/settings" id="settings">
+  <%- include('../partials/form-error', { error }) %>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <input type="hidden" name="version" value="<%= account.version %>">
+  <div class="field"><label for="cap">Monthly limit (PHP)</label><input id="cap" name="cap" inputmode="decimal" value="<%= failed ? s.cap : plainMoney(account.capMinor) %>" aria-describedby="cap-help" required><p class="muted small" id="cap-help">At most <%= formatMoney(policyCap, 'PHP') %>. Lower it if the bank allows less.</p></div>
+  <div class="field"><label for="buffer">Safety buffer (PHP)</label><input id="buffer" name="buffer" inputmode="decimal" value="<%= failed ? s.buffer : plainMoney(account.bufferMinor) %>" required></div>
+  <div class="field"><label for="staleHours">Hours allowed between bank checks</label><input id="staleHours" name="staleHours" type="number" min="1" max="24" value="<%= failed ? s.staleHours : account.staleHours %>" required></div>
+  <label class="check"><input type="checkbox" name="paused" <%= (failed ? s.paused : account.paused) ? 'checked' : '' %>>Pause this bank and hide its QR code</label>
+  <div class="field"><label for="reason">Reason for the change</label><input id="reason" name="reason" minlength="5" maxlength="500" value="<%= s.reason || '' %>" required></div>
+  <div><button class="hp-button hp-button-primary" type="submit">Save settings</button></div>
+</form>
+<%- include('../partials/admin-end') %>

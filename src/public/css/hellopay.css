@@ -107,6 +107,8 @@ svg { width: 20px; height: 20px; flex: none; }
 .field { display: grid; gap: var(--hp-space-2); }
 .field label, .field legend, .label { font-weight: 600; }
 .field input:not([type='checkbox'], [type='radio']), .field select, .field textarea { width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid var(--hp-control-border); border-radius: var(--hp-radius); background: var(--hp-surface); color: var(--hp-text); font: 400 1rem/1.5 var(--hp-font-body); }
+.field input[type='file'] { padding: 6px; }
+.field input[type='file']::file-selector-button { min-height: 32px; margin-right: var(--hp-space-3); padding: 4px 14px; border: 1px solid var(--hp-control-border); border-radius: calc(var(--hp-radius) - 2px); background: var(--hp-green-50); color: var(--hp-brand); font: 500 1rem/1.5 var(--hp-font-body); cursor: pointer; }
 .field [aria-invalid='true'] { border-color: var(--hp-error); border-width: 2px; }
 .field-error { color: var(--hp-error); font-weight: 500; display: flex; gap: var(--hp-space-2); }
 .check { display: flex; align-items: center; gap: var(--hp-space-3); min-height: 44px; }
@@ -184,6 +186,9 @@ progress { width: 100%; height: 8px; accent-color: var(--hp-brand); }
 .alerts { list-style: none; margin: 0; padding: 0; background: var(--hp-surface); border: 1px solid var(--hp-border); border-radius: var(--hp-radius); }
 .alerts li { padding: var(--hp-space-4); display: grid; gap: var(--hp-space-1); }
 .alerts li + li { border-top: 1px solid var(--hp-border); }
+.columns { display: grid; gap: var(--hp-space-8); }
+.columns > * { min-width: 0; }
+.plain-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--hp-space-3); }
 .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--hp-space-4); align-items: end; }
 .email-text { margin: 0; font: 400 0.9375rem/1.5 var(--hp-font-body); white-space: pre-wrap; overflow-wrap: anywhere; max-width: 640px; }
 .codes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--hp-space-2); grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
@@ -198,6 +203,7 @@ progress { width: 100%; height: 8px; accent-color: var(--hp-brand); }
   .due { font-size: 2.5rem; }
 }
 @media (min-width: 1024px) {
+  .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   :root { --hp-gutter: 32px; }
   .admin { grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: none; }
   .sidebar { padding: var(--hp-space-6) var(--hp-space-4); }

@@ -1,5 +1,14 @@
 # Changelog
 
+## IMP-4: faster daily work and checkout polish — 2026-12-25
+- Payments can be found by payment ID, order ID or full email address, and filtered by project and day.
+- The audit log has filters for action, person, item and day, shows names of people, and has pages.
+- The bank page starts with the daily tasks. Limit, buffer and pause moved to their own page.
+- "Money to explain" suggests unpaid payments of the same amount, with the reference that the customer typed. Nothing is matched without a person.
+- An authenticator code is no longer used up when a form fails for another reason.
+- The checkout shows how much time is left, and the file chooser is easier to see.
+- Verified locally: lint clean, 256 unit and integration tests and 100 browser tests passed.
+
 ## IMP-3: bookkeeping and project contract — 2026-12-25
 - New Month end page under Reports: close a finished month after its bank checks, and keep a fixed copy of its totals. Later changes show, and the month can be closed again with a reason.
 - A credit typed in for a time that was already checked now closes that bank until its total is checked again.

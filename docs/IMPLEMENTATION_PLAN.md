@@ -31,7 +31,7 @@ The owner approved these on 2026-12-25 after a full review. The findings R01 to 
 | IMP-1 | Safety and money correctness: R01 to R05, R17 | Built and tested locally |
 | IMP-2 | Staff accounts and alerts: R06 to R08 | Built and tested locally |
 | IMP-3 | Bookkeeping and project contract: R09, R10, R15 | Built and tested locally |
-| IMP-4 | Daily work and checkout: R11, R14 | Not started |
+| IMP-4 | Daily work and checkout: R11, R14 | Built and tested locally |
 | IMP-5 | Key replacement and supply chain: R12, R13 | Not started |
 | IMP-6 | Scale check and close-out: R16 | Not started |
 
@@ -170,3 +170,11 @@ Decisions in IMP-3:
 - A payment is refused when the project has no method in its currency, also for a new project that nobody gave a method yet. A method that is only turned off does not count as missing.
 
 Rollback of IMP-3: it adds the collection `month_closings`. Earlier code ignores it and sends updates without `refundedMinor`.
+
+Decisions in IMP-4:
+- Search needs a whole payment ID, order ID or email address, so nobody can browse customers by typing a few letters. Support cannot search by email.
+- "Money to explain" lists up to five unpaid payments with the same bank and exact amount, made before the money arrived. A person still chooses, and a match still does not verify a payment.
+- The authenticator code is checked last. A form that fails for another reason leaves the code unused. A wrong code is still counted and refused as before.
+- The time left on the checkout page is only a help. The server decides when a payment ends.
+
+Rollback of IMP-4: it adds four indexes, on payments and on the audit log. Earlier code ignores them.

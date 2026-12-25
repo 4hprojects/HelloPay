@@ -100,7 +100,7 @@ const test = base.extend({
   ],
 });
 
-const PATHS = ['/admin', '/admin/reports/months', 'month', '/admin/payments', 'payment', 'verified', 'remove', '/admin/review', '/admin/limits', '/admin/limits/maribank', '/admin/methods', '/admin/methods/cimb', '/admin/projects', '/admin/projects/new', 'project', '/admin/updates', '/admin/emails', 'email', 'email-preview', '/admin/reports', '/admin/health', '/admin/staff', 'person', '/admin/account', '/admin/audit', '/admin/confirm'];
+const PATHS = ['/admin', '/admin/reports/months', 'month', '/admin/payments', 'payment', 'verified', 'remove', '/admin/review', '/admin/limits', '/admin/limits/maribank', '/admin/limits/maribank/settings', '/admin/methods', '/admin/methods/cimb', '/admin/projects', '/admin/projects/new', 'project', '/admin/updates', '/admin/emails', 'email', 'email-preview', '/admin/reports', '/admin/health', '/admin/staff', 'person', '/admin/account', '/admin/audit', '/admin/confirm'];
 for (const width of [320, 768, 1440]) {
   for (const path of PATHS) {
     test(`admin page ${path} at ${width}px`, async ({ admin }) => {
@@ -124,7 +124,7 @@ for (const width of [320, 768, 1440]) {
       }
       await expectNoOverflow(page);
       await expectAccessible(page);
-      if (process.env.CAPTURE && width === 1440 && ['/admin/payments', '/admin/methods', '/admin/limits/maribank', 'project', 'payment', 'verified', '/admin/review', '/admin/updates', '/admin/emails', 'email-preview', '/admin/reports', '/admin/health', '/admin/staff', 'person', '/admin/account', '/admin/reports/months', 'month'].includes(path)) {
+      if (process.env.CAPTURE && width === 1440 && ['/admin/payments', '/admin/methods', '/admin/limits/maribank', 'project', 'payment', 'verified', '/admin/review', '/admin/updates', '/admin/emails', 'email-preview', '/admin/reports', '/admin/health', '/admin/staff', 'person', '/admin/account', '/admin/audit', '/admin/limits/maribank/settings', '/admin/reports/months', 'month'].includes(path)) {
         await page.screenshot({ path: `docs/screenshots/admin-${path === 'person' ? 'staff-person' : path === 'month' ? 'month-closed' : path.split('/').at(-1)}.png`, fullPage: true });
       }
       await page.close();

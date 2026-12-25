@@ -2,7 +2,7 @@
 import express from 'express';
 import { AppError } from '../../lib/errors.js';
 import { renewSession } from '../../middleware/auth.js';
-import { changePassword, confirmCode, replaceAuthenticator, replaceRecoveryCodes } from './auth.service.js';
+import { changePassword, codeCheck, replaceAuthenticator, replaceRecoveryCodes } from './auth.service.js';
 
 export function createAccountRouter() {
   const router = express.Router();
@@ -25,19 +25,19 @@ export function createAccountRouter() {
 
   router.post('/password', act(async (req, res) => {
     const { current, password, repeat } = req.body;
-    const sessionVersion = await changePassword(req.user, { current, password, repeat, confirm: () => confirmCode(req) }, req);
+    const sessionVersion = await changePassword(req.user, { current, password, repeat, confirm: codeCheck(req) }, req);
     // Every other session ends. This one goes on under a new ID.
     await renewSession(req, { auth: { ...req.session.auth, sessionVersion, verifiedAt: Date.now() } });
     res.redirect(303, '/admin/account?saved=1');
   }));
 
   router.post('/recovery-codes', act(async (req, res) => {
-    const codes = await replaceRecoveryCodes(req.user, { confirm: () => confirmCode(req) }, req);
+    const codes = await replaceRecoveryCodes(req.user, { confirm: codeCheck(req) }, req);
     render(req, res, { codes });
   }));
 
   router.post('/authenticator', act(async (req, res) => {
-    await replaceAuthenticator(req.user, { current: req.body.current, confirm: () => confirmCode(req) }, req);
+    await replaceAuthenticator(req.user, { current: req.body.current, confirm: codeCheck(req) }, req);
     await renewSession(req, { pending: { userId: String(req.user._id), at: Date.now() } });
     res.redirect(303, '/admin/setup');
   }));

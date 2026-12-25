@@ -4,6 +4,7 @@ import { config } from '../../config/index.js';
 import { withTransaction } from '../../lib/database.js';
 import { AppError } from '../../lib/errors.js';
 import { writeAudit } from '../audit/audit.js';
+import { demandCode } from '../auth/auth.service.js';
 import { ReceivingAccount } from '../capacity/capacity.model.js';
 import { SystemState } from './monitor.model.js';
 
@@ -25,14 +26,12 @@ export async function releaseHold({ reason, codeConfirmed }, actor) {
   if (note.length < 10 || note.length > 500) {
     throw new AppError(422, 'REASON_REQUIRED', 'Say what you checked: 10 to 500 characters.');
   }
-  if (!codeConfirmed) {
-    throw new AppError(422, 'CODE_REQUIRED', 'Enter a new code from your authenticator app.');
-  }
   await withTransaction(async (session) => {
     const before = await SystemState.findOneAndUpdate({ _id, outboundHold: { $ne: null } }, { $set: { outboundHold: null } }, { session });
     if (!before) {
       throw new AppError(409, 'NOT_HELD', 'Sending is already on. Refresh the page.');
     }
+    await demandCode(codeConfirmed);
     await writeAudit({ ...actor, action: 'recovery.release', entityType: 'system', entityId: _id, before: { since: before.outboundHold.since }, reason: note }, session);
   });
 }

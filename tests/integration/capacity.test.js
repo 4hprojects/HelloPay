@@ -415,7 +415,7 @@ test('admin: finance records and checks, others cannot, and problems show on the
   assert.equal((await postForm(agent, page, `${page}/checks`, { coveredThrough: time(new Date()), total: '1500' })).status, 303);
   assert.equal((await capacityOf('cimb')).accepts, true);
   const { version } = await ensureAccount('cimb');
-  const paused = await postForm(agent, page, `${page}/settings`, { version, cap: '200,000.00', buffer: '10000', staleHours: '12', paused: 'on', reason: 'Bank asked us to stop' });
+  const paused = await postForm(agent, `${page}/settings`, `${page}/settings`, { version, cap: '200,000.00', buffer: '10000', staleHours: '12', paused: 'on', reason: 'Bank asked us to stop' });
   assert.equal(paused.status, 303);
   assert.equal((await AuditLog.findOne({ action: 'capacity.settings', actorId: String(owner._id) })).after.capMinor, 20_000_000);
   assert.equal((await agent.get('/admin/limits/paypal')).status, 404);

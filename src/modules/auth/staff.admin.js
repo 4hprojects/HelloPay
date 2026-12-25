@@ -4,7 +4,7 @@ import { AppError } from '../../lib/errors.js';
 import { requirePermission, requireRecentAuthFor } from '../../middleware/auth.js';
 import { Project } from '../projects/project.model.js';
 import { actorOf } from '../projects/project.admin.js';
-import { confirmCode } from './auth.service.js';
+import { codeCheck } from './auth.service.js';
 import { PROJECT_SCOPED_ROLES, ROLE_LABELS } from './roles.js';
 import { addRole, addStaff, disableStaff, enableStaff, findStaff, removeRole, resetSignIn, signOutEverywhere } from './staff.service.js';
 import { User } from './user.model.js';
@@ -30,7 +30,7 @@ export function createStaffRouter() {
     res.status(error?.status ?? 200).render('admin/staff-person', { title: person.name, person, issued, self: person._id.equals(req.user._id), error: error?.message ?? null, ...(await shared()) });
   };
 
-  const input = (req) => ({ role: req.body.role, projectId: req.body.projectId, reason: req.body.reason, confirm: () => confirmCode(req) });
+  const input = (req) => ({ role: req.body.role, projectId: req.body.projectId, reason: req.body.reason, confirm: codeCheck(req) });
 
   router.get('/', fresh, async (_req, res) => renderList(res));
 

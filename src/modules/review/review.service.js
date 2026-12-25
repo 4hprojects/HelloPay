@@ -3,6 +3,7 @@ import { withTransaction } from '../../lib/database.js';
 import { AppError, isDuplicateKey } from '../../lib/errors.js';
 import { formatMoney } from '../../lib/present.js';
 import { writeAudit } from '../audit/audit.js';
+import { demandCode } from '../auth/auth.service.js';
 import { BankTransaction, CheckoutReservation } from '../capacity/capacity.model.js';
 import { matchCredit } from '../capacity/capacity.service.js';
 import { ProofAttempt } from '../evidence/proof.model.js';
@@ -42,11 +43,6 @@ function requireReason(reason, purpose) {
   }
   return text;
 }
-const requireCode = (confirmed) => {
-  if (!confirmed) {
-    throw refuse(422, 'CODE_REQUIRED', 'Enter a new code from your authenticator app.');
-  }
-};
 
 const finding = (rule, severity, code, message) => ({ rule, severity, code, message });
 
@@ -103,7 +99,6 @@ export async function approvePayment({ paymentId, version, creditId, reason, cod
       let note = String(reason ?? '').trim().slice(0, 500) || null;
       if (needsExtraConfirmation(risk)) {
         note = requireReason(reason, 'The checks found differences. Say why you still approve');
-        requireCode(codeConfirmed);
       }
       const reservations = await CheckoutReservation.find({ paymentId: payment._id }).session(session).lean();
       const matched = reservations.find((item) => item.bankTransactionId);
@@ -124,6 +119,9 @@ export async function approvePayment({ paymentId, version, creditId, reason, cod
       }
       if (credit.amountMinor !== payment.amountMinor || credit.currency !== payment.currency) {
         throw refuse(422, 'AMOUNT_MISMATCH', 'The bank credit does not have the exact amount.');
+      }
+      if (needsExtraConfirmation(risk)) {
+        await demandCode(codeConfirmed); // last, so that no other problem uses up the code
       }
       await TransactionAllocation.create(
         [{ paymentId: payment._id, bankTransactionId: credit._id, allocatedMinor: credit.amountMinor, currency: credit.currency, approvedBy: actor.actorId }],
@@ -211,7 +209,6 @@ export async function requestRefund({ paymentId, version, amountMinor, destinati
   if (target.length < 3 || target.length > 80 || /\d(?:[\s-]?\d){4,}/.test(target)) {
     throw refuse(422, 'DESTINATION_INVALID', 'Enter the bank and the last 4 digits of the account that paid, not the full number.');
   }
-  requireCode(codeConfirmed);
   try {
     return await withTransaction(async (session) => {
       const payment = await loadCurrent(paymentId, version, REFUND_STATES, session);
@@ -220,6 +217,7 @@ export async function requestRefund({ paymentId, version, amountMinor, destinati
       if (!Number.isSafeInteger(amountMinor) || amountMinor < 1 || amountMinor > left) {
         throw refuse(422, 'REFUND_TOO_LARGE', `You can refund at most ${formatMoney(left, payment.currency)}.`);
       }
+      await demandCode(codeConfirmed);
       const [refund] = await Refund.create(
         [{ paymentId: payment._id, projectId: payment.projectId, amountMinor, currency: payment.currency, reason: note, destination: target, requestedBy: actor.actorId }],
         { session },
@@ -318,16 +316,15 @@ const settledState = async (payment, session) => ((await returnedMinor(payment._
 /** Mark that a customer or bank contests a verified payment. Refunds stop until it is settled. */
 export async function openDispute({ paymentId, version, reason, codeConfirmed }, actor) {
   const note = requireReason(reason, 'Say who disputes the payment and why');
-  requireCode(codeConfirmed);
-  return decide({ paymentId, version, from: REFUND_STATES, to: 'disputed', action: 'dispute.open', reason: note }, actor);
+  return decide({ paymentId, version, from: REFUND_STATES, to: 'disputed', action: 'dispute.open', reason: note, guard: () => demandCode(codeConfirmed) }, actor);
 }
 
 /** The dispute ended and the money stayed. */
 export async function closeDispute({ paymentId, version, reason, codeConfirmed }, actor) {
   const note = requireReason(reason, 'Say how the dispute ended');
-  requireCode(codeConfirmed);
   return withTransaction(async (session) => {
     const payment = await loadCurrent(paymentId, version, ['disputed'], session);
+    await demandCode(codeConfirmed);
     // Projects and customers already heard "verified" once, so this is not announced again.
     const updated = await transition(payment, await settledState(payment, session), { actor, reason: note, announce: false }, session);
     await writeAudit(
@@ -352,7 +349,6 @@ export async function findReversalsFor(payment, credit, leftMinor) {
 /** Record that the bank took the money back. It needs the actual money-out entry. Monthly gross stays as it was. */
 export async function reversePayment({ paymentId, version, transferId, reason, codeConfirmed }, actor) {
   const note = requireReason(reason, 'Say why the payment was reversed');
-  requireCode(codeConfirmed);
   if (!transferId) {
     throw refuse(422, 'TRANSFER_REQUIRED', 'Choose the recorded money-out entry that took this money back.');
   }
@@ -366,6 +362,7 @@ export async function reversePayment({ paymentId, version, transferId, reason, c
       if (!entry) {
         throw refuse(422, 'TRANSFER_MISMATCH', `That entry is not ${formatMoney(left, payment.currency)} leaving the same bank after this payment arrived.`);
       }
+      await demandCode(codeConfirmed);
       const [reversal] = await Refund.create(
         [{
           kind: 'reversal', paymentId: payment._id, projectId: payment.projectId, amountMinor: left, currency: payment.currency, reason: note,

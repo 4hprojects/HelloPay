@@ -3,12 +3,12 @@ import mongoose from 'mongoose';
 import { AppError, notFound } from '../../lib/errors.js';
 import { parseMoney, plainMoney } from '../../lib/money.js';
 import { requirePermission, requireRecentAuth, requireRecentAuthFor } from '../../middleware/auth.js';
-import { confirmCode } from '../auth/auth.service.js';
+import { codeCheck } from '../auth/auth.service.js';
 import { Payment } from '../payments/payment.model.js';
 import { actorOf } from '../projects/project.admin.js';
 import { ADAPTERS } from '../providers/providers.js';
 import { BankReconciliation, BankTransaction, CheckoutReservation, CLASSIFICATIONS, OPEN_STATES, POLICY_CAP_MINOR } from './capacity.model.js';
-import { capacityOf, classifyCredit, describeCapacity, recordTransaction, reconcile, updateAccount, voidTransaction } from './capacity.service.js';
+import { capacityOf, classifyCredit, describeCapacity, findPaymentsFor, recordTransaction, reconcile, updateAccount, voidTransaction } from './capacity.service.js';
 import { parseManilaTime, periodStart, toManilaInput } from './period.js';
 
 const BANKS = Object.keys(ADAPTERS).filter((provider) => ADAPTERS[provider].kind === 'manual_qr');
@@ -68,7 +68,7 @@ export function createCapacityAdminRouter() {
       title: `${bank.name} limits`,
       bank,
       transactions,
-      unexplained,
+      unexplained: await Promise.all(unexplained.map(async (credit) => ({ ...credit, suggestions: await findPaymentsFor(credit) }))),
       checks,
       open: open.map((item) => ({ ...item, payment: payments.find((payment) => payment._id.equals(item.paymentId)) })),
       error: error?.message ?? null,
@@ -76,20 +76,25 @@ export function createCapacityAdminRouter() {
       values: form ? req.body : {},
       now: toManilaInput(new Date()),
       monthStart: periodStart(bank.period.periodKey),
-      policyCap: POLICY_CAP_MINOR,
-      plainMoney,
+    });
+  }
+
+  async function renderSettings(req, res, { error = null, form = null } = {}) {
+    const bank = await summaryOf(req.params.bank);
+    res.status(error?.status ?? 200).render('admin/limit-settings', {
+      title: `${bank.name} settings`, bank, error: error?.message ?? null, values: form ? req.body : null, policyCap: POLICY_CAP_MINOR, plainMoney,
     });
   }
 
   // Run a change, then return to the page, or show the problem above the form that caused it.
-  const change = (form, work) => async (req, res) => {
+  const change = (form, work, render = renderBank) => async (req, res) => {
     try {
       await work(req);
     } catch (error) {
       if (!(error instanceof AppError) || error.status === 404) {
         throw error;
       }
-      await renderBank(req, res, { error, form });
+      await render(req, res, { error, form });
       return;
     }
     res.redirect(303, `/admin/limits/${req.params.bank}`);
@@ -135,7 +140,7 @@ export function createCapacityAdminRouter() {
     if (!mongoose.isValidObjectId(req.params.id)) {
       throw notFound();
     }
-    await voidTransaction(req.params.bank, req.params.id, { reason: req.body.reason, codeConfirmed: await confirmCode(req) }, actorOf(req));
+    await voidTransaction(req.params.bank, req.params.id, { reason: req.body.reason, codeConfirmed: codeCheck(req) }, actorOf(req));
   }));
 
   router.get('/:bank/transactions/:id/remove', ...forFinance, async (req, res) => {
@@ -155,7 +160,10 @@ export function createCapacityAdminRouter() {
     return reconcile(req.params.bank, { coveredThrough, statementGrossMinor: parseMoney(req.body.total, ANY_AMOUNT) }, actorOf(req), now);
   }));
 
-  router.post('/:bank/settings', requirePermission('methods.manage'), bankPage, change('settings', (req) =>
+  const settingsPage = requireRecentAuthFor((req) => `/admin/limits/${req.params.bank}/settings`);
+  router.get('/:bank/settings', requirePermission('methods.manage'), settingsPage, (req, res) => renderSettings(req, res));
+
+  router.post('/:bank/settings', requirePermission('methods.manage'), settingsPage, change('settings', (req) =>
     updateAccount(
       req.params.bank,
       {
@@ -167,7 +175,7 @@ export function createCapacityAdminRouter() {
         version: Number(req.body.version),
       },
       actorOf(req),
-    )));
+    ), renderSettings));
 
   return router;
 }

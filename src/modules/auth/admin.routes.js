@@ -1,4 +1,5 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import QRCode from 'qrcode';
 import {
   createSession,
@@ -10,6 +11,7 @@ import {
 import { csrf, noStore } from '../../middleware/security.js';
 import { AuditLog, writeAudit } from '../audit/audit.js';
 import { bankSummaries, createCapacityAdminRouter } from '../capacity/capacity.admin.js';
+import { readDays } from '../capacity/period.js';
 import { createPaymentAdminRouter } from '../payments/payment.admin.js';
 import { createQueueRouter, createReviewRouter } from '../review/review.admin.js';
 import { REVIEW_STATES } from '../review/review.service.js';
@@ -35,6 +37,7 @@ import { createStaffRouter } from './staff.admin.js';
 import { totpUri } from './totp.js';
 import { User } from './user.model.js';
 
+const AUDIT_PAGE = 100;
 const PENDING_MS = 10 * 60_000;
 const SIGN_IN_ERROR =
   'Those details did not work. After several failed attempts, sign-in pauses for 15 minutes.';
@@ -170,9 +173,28 @@ export function createAdminRouter(limiters) {
   router.use('/reports', createReportRouter());
   router.use('/health', createHealthRouter());
 
-  router.get('/audit', requirePermission('audit.read'), requireRecentAuth, async (_req, res) => {
-    const entries = await AuditLog.find().sort({ _id: -1 }).limit(100).lean();
-    res.render('admin/audit', { title: 'Audit log', entries });
+  router.get('/audit', requirePermission('audit.read'), requireRecentAuth, async (req, res) => {
+    const text = (name) => (typeof req.query[name] === 'string' ? req.query[name].trim().slice(0, 100) : '');
+    const [action, person, item, before] = ['action', 'person', 'item', 'before'].map(text);
+    const { error, match, from, to } = readDays(req.query);
+    const [actions, people] = await Promise.all([
+      AuditLog.distinct('action', { environment: config.environment }),
+      User.find({ environment: config.environment }).select('name').sort({ name: 1 }).lean(),
+    ]);
+    const found = error ? [] : await AuditLog.find({
+      environment: config.environment,
+      ...match,
+      ...(action ? { action } : {}),
+      ...(person ? { actorType: 'user', actorId: person } : {}),
+      ...(item ? { entityId: item } : {}),
+      ...(mongoose.isValidObjectId(before) ? { _id: { $lt: before } } : {}),
+    }).sort({ _id: -1 }).limit(AUDIT_PAGE + 1).lean();
+    const entries = found.slice(0, AUDIT_PAGE);
+    res.status(error ? 422 : 200).render('admin/audit', {
+      title: 'Audit log', entries, error, actions, people, filters: { action, person, item, from, to },
+      names: new Map(people.map((user) => [String(user._id), user.name])),
+      next: found.length > AUDIT_PAGE ? new URLSearchParams({ action, person, item, from, to, before: String(entries.at(-1)._id) }).toString() : null,
+    });
   });
 
   return router;

@@ -36,7 +36,7 @@ const messages = {
       <div><dt>Status</dt><dd><span class="status tone-<%= display.tone %>" id="payment-status"><%- icon(display.icon) %><%= display.label %></span></dd></div>
       <div><dt>Order</dt><dd class="mono"><%= payment.orderId %></dd></div>
       <div><dt>Payment ID</dt><dd class="mono"><%= payment.publicId %></dd></div>
-      <% if (payment.state === 'awaiting_payment' && payment.qrShownAt) { %><div><dt>Pay by</dt><dd><%= formatDate(payment.expiresAt) %></dd></div><% } %>
+      <% if (payment.state === 'awaiting_payment' && payment.qrShownAt) { %><div><dt>Pay by</dt><dd><%= formatDate(payment.expiresAt) %><span class="muted small" data-deadline="<%= payment.expiresAt.toISOString() %>"></span></dd></div><% } %>
     </dl>
     <p class="small"><a href="<%= payment.returnUrl %>" rel="noreferrer">Return to <%= project.name %></a></p>
   </aside>

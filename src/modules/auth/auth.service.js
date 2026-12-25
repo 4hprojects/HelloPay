@@ -284,9 +284,18 @@ export async function confirmCode(req) {
   return true;
 }
 
-/** Stop unless the person just confirmed with a code. Ask only after the other fields are checked, because each code works once. */
-export async function demandCode(confirm) {
-  if (!(await confirm())) {
+/**
+ * The code check of one form, asked at most once. Services call it after everything else is checked,
+ * because each code works once, and a transaction that is retried must not ask again.
+ */
+export function codeCheck(req) {
+  let answer = null;
+  return () => (answer ??= confirmCode(req));
+}
+
+/** Stop unless the person confirmed with a new code. `confirmed` is the answer, or a function that finds it. */
+export async function demandCode(confirmed) {
+  if (!(typeof confirmed === 'function' ? await confirmed() : confirmed)) {
     throw new AppError(422, 'CODE_REQUIRED', 'Enter a new code from your authenticator app.');
   }
 }

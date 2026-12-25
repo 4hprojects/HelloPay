@@ -3,6 +3,8 @@ import { withTransaction } from '../../lib/database.js';
 import { AppError, isDuplicateKey } from '../../lib/errors.js';
 import { formatMoney } from '../../lib/present.js';
 import { writeAudit } from '../audit/audit.js';
+import { demandCode } from '../auth/auth.service.js';
+import { ProofAttempt } from '../evidence/proof.model.js';
 import { TransactionAllocation } from '../payments/allocation.model.js';
 import { Payment } from '../payments/payment.model.js';
 import { expireIfDue } from '../payments/payment.service.js';
@@ -241,6 +243,19 @@ async function touchAccount({ accountId, direction, receiptAt }, session) {
   return true;
 }
 
+/**
+ * Unpaid payments that a credit could belong to: same bank, exact amount, created before the money came.
+ * Only a list for a person. Equal amounts can come from different customers.
+ */
+export async function findPaymentsFor(credit) {
+  const shown = await CheckoutReservation.find({ accountId: credit.accountId, amountMinor: credit.amountMinor, createdAt: { $lte: new Date(credit.receiptAt.getTime() + 60_000) } }).sort({ _id: -1 }).limit(50).lean();
+  const matched = await CheckoutReservation.distinct('paymentId', { paymentId: { $in: shown.map((item) => item.paymentId) }, state: 'matched' });
+  const free = shown.map((item) => item.paymentId).filter((id) => !matched.some((other) => other.equals(id)));
+  const payments = await Payment.find({ _id: { $in: free }, currency: credit.currency, state: { $nin: PAID_STATES } }).sort({ _id: -1 }).limit(5).select('publicId orderId state').lean();
+  const proofs = await ProofAttempt.find({ paymentId: { $in: payments.map((payment) => payment._id) } }).sort({ _id: -1 }).select('paymentId inputReference').lean();
+  return payments.map((payment) => ({ ...payment, reference: proofs.find((proof) => proof.paymentId.equals(payment._id))?.inputReference ?? null }));
+}
+
 /** Record money that actually moved. Incoming credits always count, even past the cap. */
 export async function recordTransaction(provider, input, actor, now = new Date()) {
   const { direction, amountMinor, receiptAt, reference, note, classification, paymentId, confirmedDistinct } = input;
@@ -337,9 +352,6 @@ export async function voidTransaction(provider, transactionId, { reason, codeCon
   if (note.length < 10 || note.length > 500) {
     throw refuse(422, 'REASON_REQUIRED', 'Say what was wrong with the entry: 10 to 500 characters.');
   }
-  if (!codeConfirmed) {
-    throw refuse(422, 'CODE_REQUIRED', 'Enter a new code from your authenticator app.');
-  }
   const account = await ensureAccount(provider);
   await ensurePeriod(account._id, now);
   await withTransaction(async (session) => {
@@ -357,6 +369,7 @@ export async function voidTransaction(provider, transactionId, { reason, codeCon
     if (used) {
       throw refuse(409, 'ENTRY_IN_USE', 'A verified payment or a refund stands on this entry, so it cannot be removed.');
     }
+    await demandCode(codeConfirmed);
     await adjust(account._id, entry.periodKey, { [entry.direction === 'in' ? 'grossMinor' : 'outgoingMinor']: -entry.amountMinor }, session);
     if (entry.direction === 'in') {
       await unmatchCredit(entry, now, session);
