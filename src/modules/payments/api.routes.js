@@ -3,22 +3,24 @@ import { AppError } from '../../lib/errors.js';
 import { maskEmail } from '../../lib/present.js';
 import { authenticateKey } from '../projects/project.service.js';
 import { listMethods } from '../providers/providers.js';
+import { returnedMinor } from '../review/refund.model.js';
 import { MAX_AMOUNT_MINOR, MIN_AMOUNT_MINOR, parseIdempotencyKey, parsePaymentInput } from './payment.input.js';
 import { CURRENCIES } from './payment.model.js';
 import { cancelPayment, checkoutUrl, createPayment, findProjectPayment } from './payment.service.js';
 
-const statusView = (payment) => ({
+const statusView = async (payment) => ({
   paymentId: payment.publicId,
   orderId: payment.orderId,
   status: payment.state,
   version: payment.version,
   amountMinor: payment.amountMinor,
+  refundedMinor: await returnedMinor(payment._id),
   currency: payment.currency,
   verifiedAt: payment.verifiedAt,
 });
 
-const detailView = (payment) => ({
-  ...statusView(payment),
+const detailView = async (payment) => ({
+  ...(await statusView(payment)),
   description: payment.description,
   customer: { id: payment.customer.id, email: maskEmail(payment.customer.email) },
   returnUrl: payment.returnUrl,
@@ -58,19 +60,19 @@ export function createApiRouter(limiters) {
       idempotencyKey,
       actor: req.actor,
     });
-    res.status(created ? 201 : 200).json({ ...detailView(payment), checkoutUrl: checkoutUrl(payment) });
+    res.status(created ? 201 : 200).json({ ...(await detailView(payment)), checkoutUrl: checkoutUrl(payment) });
   });
 
   router.get('/payments/:id', requireScope('payments:read'), async (req, res) => {
-    res.json(detailView(await findProjectPayment(req.project, req.params.id)));
+    res.json(await detailView(await findProjectPayment(req.project, req.params.id)));
   });
 
   router.get('/payments/:id/status', requireScope('payments:read'), async (req, res) => {
-    res.json(statusView(await findProjectPayment(req.project, req.params.id)));
+    res.json(await statusView(await findProjectPayment(req.project, req.params.id)));
   });
 
   router.post('/payments/:id/cancel', requireScope('payments:cancel'), async (req, res) => {
-    res.json(statusView(await cancelPayment(req.project, req.params.id, req.actor)));
+    res.json(await statusView(await cancelPayment(req.project, req.params.id, req.actor)));
   });
 
   router.get('/payment-methods', requireScope('payments:read'), async (req, res) => {

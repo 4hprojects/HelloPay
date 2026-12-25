@@ -206,8 +206,8 @@ test('corrections need a new image and stop at the attempt limit', async () => {
 
 test('T16: with every method off, checkout says so and shows no QR', async () => {
   const { project, key } = await makeProject();
-  await PaymentMethod.updateMany({}, { $pull: { projectIds: project._id } });
   const { body } = await createViaApi(context.app, key, paymentBody());
+  await PaymentMethod.updateMany({}, { $pull: { projectIds: project._id } });
   const page = await http().get(new URL(body.checkoutUrl).pathname);
   assert.match(page.text, /No payment method is available right now/);
   assert.doesNotMatch(page.text, /qr\.png/);

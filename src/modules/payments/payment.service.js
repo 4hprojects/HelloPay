@@ -6,6 +6,7 @@ import { AppError, isDuplicateKey, notFound } from '../../lib/errors.js';
 import { enqueueEmail } from '../email/email.outbox.js';
 import { enqueueEvent } from '../webhooks/outbox.js';
 import { CheckoutReservation } from '../capacity/capacity.model.js';
+import { PaymentMethod } from '../providers/method.model.js';
 import { TransactionAllocation } from './allocation.model.js';
 import { Payment, PaymentEvent } from './payment.model.js';
 import { canTransition } from './states.js';
@@ -60,6 +61,11 @@ export async function createPayment({ project, input, requestHash, idempotencyKe
   }
   if (!project.enabled) {
     throw new AppError(403, 'PROJECT_DISABLED', 'New checkouts are paused for this project.');
+  }
+
+  // Without any method in this currency nobody could ever pay. A method that is only turned off can come back.
+  if (!(await PaymentMethod.exists({ environment: config.environment, projectIds: project._id, currency: input.currency }))) {
+    throw new AppError(422, 'CURRENCY_NOT_AVAILABLE', `This project has no payment method for ${input.currency}.`);
   }
 
   const token = randomToken(32);

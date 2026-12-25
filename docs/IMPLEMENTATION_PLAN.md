@@ -30,7 +30,7 @@ The owner approved these on 2026-12-25 after a full review. The findings R01 to 
 |---|---|---|
 | IMP-1 | Safety and money correctness: R01 to R05, R17 | Built and tested locally |
 | IMP-2 | Staff accounts and alerts: R06 to R08 | Built and tested locally |
-| IMP-3 | Bookkeeping and project contract: R09, R10, R15 | Not started |
+| IMP-3 | Bookkeeping and project contract: R09, R10, R15 | Built and tested locally |
 | IMP-4 | Daily work and checkout: R11, R14 | Not started |
 | IMP-5 | Key replacement and supply chain: R12, R13 | Not started |
 | IMP-6 | Scale check and close-out: R16 | Not started |
@@ -49,7 +49,7 @@ The owner approved these on 2026-12-25 after a full review. The findings R01 to 
 | HP-07 | Built and tested locally with hand-typed bank entries. Disputes and reversals came in HP-12. Statement import is open | tests/integration/review.test.js, screenshots/admin-review.png, admin-payment.png, admin-verified.png |
 | HP-08 | Built and tested locally with a demo receiver. No real project is connected | tests/integration/webhooks.test.js, tests/unit/webhook-rules.test.js, examples/receiver/, screenshots/admin-updates.png |
 | HP-09 | Complete locally with a pretend sender | tests/integration/email.test.js, EMAIL_QUOTA_MANAGER.md |
-| HP-10 | Built and tested locally. Outside monitoring, scheduled backups and a month-end snapshot are open | tests/integration/monitoring.test.js, reports.test.js, tests/unit/csv.test.js, OPERATIONS.md, screenshots/admin-health.png, admin-reports.png |
+| HP-10 | Built and tested locally. Outside monitoring is open. Staging has scheduled backups, and IMP-3 added the month-end copy | tests/integration/monitoring.test.js, reports.test.js, tests/unit/csv.test.js, OPERATIONS.md, screenshots/admin-health.png, admin-reports.png |
 | HP-11 | Built and tested locally. HelloRun commit 777c7fb on its local branch `feat/hellopay-shop-pilot`, off by default, not pushed | HelloRun tests/hellopay-shop.unit.test.js and hellopay-shop.integration.test.js, scripts/seed-hellorun.js |
 | HP-12 | Security, load and dispute work done locally. Owner acceptance is open | RELEASE_REVIEW.md, tests/integration/security.test.js, review.test.js, scripts/load-test.js |
 | Staging files | Ready and tested on one computer. Nothing is deployed | DEPLOYMENT.md, scripts/staging-smoke.js |
@@ -108,7 +108,7 @@ Known issues in HP-12:
 - Load was measured on one development computer, not on a server.
 
 Known issues in HP-11:
-- Partial refunds stay `paid` in HelloRun, and its reports count the full amount.
+- Partial refunds stay `paid` in HelloRun, and its reports count the full amount. HelloPay sends `refundedMinor` since IMP-3, but HelloRun does not use it yet.
 - Not tested against a hosted HelloPay or over HTTPS.
 - On 2026-12-24 a HelloRun seed command wrote five sample users and three sample events into the local HelloPay database, because its address was still set in the shell. Only those sample records were removed.
 
@@ -116,7 +116,7 @@ Known issues in HP-10:
 - If the machine or MongoDB is down, nothing alerts anyone. An outside service must watch `/readyz` before live use.
 - Backups are not scheduled, not copied elsewhere and never deleted automatically.
 - Backup and restore work only with the local container. If the app uses a remote MongoDB, that database has no backup here.
-- Reports read live records. A month-end snapshot is not built, so removing an old bank entry changes an old month.
+- Reports read live records, so removing an old bank entry changes an old month. IMP-3 keeps a fixed copy of closed months.
 - Bank and provider fees are not in the reports, because nothing records them.
 - Machine checks measure the whole machine, not the limits of a container.
 - On 2026-12-24 a development check connected to a remote MongoDB that had been added to `.env`, and created empty HelloPay collections and indexes there. No records were written. The scripts were changed so that this cannot repeat.
@@ -129,7 +129,6 @@ Known issues in HP-09:
 - A payment can change in the second after the last check, so a customer may rarely get an outdated email.
 
 Known issues in HP-08:
-- An update about a partial refund does not say how much was refunded.
 - Updates start when an address is set. Earlier changes are not sent, but projects can ask for the status.
 - Delivery over real https to a public server has not been tested.
 
@@ -163,3 +162,11 @@ Decisions in IMP-2:
 - Accounts are never deleted, because the audit log names them.
 
 Rollback of IMP-2: it adds the field `mustChangePassword` to users. Earlier code ignores it, so a person could then keep a first password that another person has seen.
+
+Decisions in IMP-3:
+- Closing a month locks nothing. Money that really moved must always be recordable, so a later correction is allowed and shown instead.
+- A credit typed in for a time that was already checked closes the bank, as removing a credit already did. The confirmed total was wrong.
+- A month can be closed while some credits have no explanation. The closing says how many.
+- A payment is refused when the project has no method in its currency, also for a new project that nobody gave a method yet. A method that is only turned off does not count as missing.
+
+Rollback of IMP-3: it adds the collection `month_closings`. Earlier code ignores it and sends updates without `refundedMinor`.

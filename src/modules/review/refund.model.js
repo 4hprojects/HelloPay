@@ -29,3 +29,7 @@ schema.index({ paymentId: 1, createdAt: 1 });
 schema.plugin(appendOnly, { allow: ['findOneAndUpdate'] });
 
 export const Refund = mongoose.model('Refund', schema);
+
+/** What went back to the customer so far, by refund or reversal. Requested refunds do not count yet. */
+export const returnedMinor = async (paymentId, session = null) =>
+  (await Refund.find({ paymentId, state: 'sent' }).select('amountMinor').session(session).lean()).reduce((total, refund) => total + refund.amountMinor, 0);

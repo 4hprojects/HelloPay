@@ -351,6 +351,32 @@ test('a bank check never frees an order whose money is matched at another bank',
   assert.deepEqual([after.state, after.holdsOrder], ['expired', true]);
 });
 
+test('R09: a credit added inside a checked time closes the bank until its total agrees again', async () => {
+  await recordTransaction('maribank', credit(300_000), ACTOR);
+  await reconcile('maribank', { coveredThrough: new Date(), statementGrossMinor: 300_000 }, ACTOR);
+  await recordTransaction('maribank', credit(50_000, { direction: 'out', receiptAt: minutesAgo(10) }), ACTOR);
+  assert.equal((await capacityOf('maribank')).fresh, true, 'money out is not part of the check');
+  await recordTransaction('maribank', credit(200_000, { receiptAt: minutesAgo(10) }), ACTOR);
+  assert.equal((await capacityOf('maribank')).fresh, false);
+  await assert.rejects(reconcile('maribank', { coveredThrough: new Date(), statementGrossMinor: 300_000 }, ACTOR), { code: 'TOTAL_MISMATCH' });
+  await reconcile('maribank', { coveredThrough: new Date(), statementGrossMinor: 500_000 }, ACTOR);
+  assert.equal((await capacityOf('maribank')).fresh, true);
+});
+
+test('R09: a credit and a bank check at the same moment never leave an unchecked credit in a checked time', async () => {
+  for (let round = 0; round < 5; round += 1) {
+    const before = (await numbers()).gross;
+    const [check] = await Promise.allSettled([
+      reconcile('maribank', { coveredThrough: new Date(), statementGrossMinor: before }, ACTOR),
+      recordTransaction('maribank', credit(1_000, { receiptAt: minutesAgo(1) }), ACTOR),
+    ]);
+    assert.equal((await numbers()).gross, before + 1_000);
+    const { account } = await capacityOf('maribank');
+    assert.ok(account.needsCheck || (check.status === 'rejected' && check.reason.code === 'TOTAL_MISMATCH'), 'the check never covers a credit that it did not see');
+    await reconcile('maribank', { coveredThrough: new Date(), statementGrossMinor: before + 1_000 }, ACTOR);
+  }
+});
+
 test('drifted counters stop the bank check instead of being hidden', async () => {
   const { account, period } = await capacityOf('cimb');
   await BankUsagePeriod.updateOne({ _id: period._id }, { $inc: { reservedMinor: 5 } });

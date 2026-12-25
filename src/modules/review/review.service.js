@@ -13,7 +13,7 @@ import { Payment } from '../payments/payment.model.js';
 import { transition } from '../payments/payment.service.js';
 import { highestSeverity } from '../validation/rules.js';
 import { checkProof } from '../validation/validation.service.js';
-import { Refund } from './refund.model.js';
+import { Refund, returnedMinor } from './refund.model.js';
 
 export const REVIEW_STATES = Object.freeze(['pending_manual_verification', 'review_required']);
 export const REOPEN_STATES = Object.freeze(['expired', 'cancelled', 'rejected', 'correction_required']);
@@ -204,9 +204,6 @@ export async function reopenPayment({ paymentId, version, reason }, actor) {
   return decide({ paymentId, version, from: REOPEN_STATES, to: 'review_required', action: 'payment.reopen', reason: note, set: { customerMessage: null } }, actor);
 }
 
-const sentTotal = async (paymentId, session) =>
-  (await Refund.find({ paymentId, state: 'sent' }).session(session).lean()).reduce((total, refund) => total + refund.amountMinor, 0);
-
 /** Plan a refund. Nothing is sent: a person makes the transfer in the bank app. */
 export async function requestRefund({ paymentId, version, amountMinor, destination, reason, codeConfirmed }, actor) {
   const note = requireReason(reason, 'Say why you refund');
@@ -219,7 +216,7 @@ export async function requestRefund({ paymentId, version, amountMinor, destinati
     return await withTransaction(async (session) => {
       const payment = await loadCurrent(paymentId, version, REFUND_STATES, session);
       const allocation = await TransactionAllocation.findOne({ paymentId: payment._id }).session(session);
-      const left = allocation.allocatedMinor - (await sentTotal(payment._id, session));
+      const left = allocation.allocatedMinor - (await returnedMinor(payment._id, session));
       if (!Number.isSafeInteger(amountMinor) || amountMinor < 1 || amountMinor > left) {
         throw refuse(422, 'REFUND_TOO_LARGE', `You can refund at most ${formatMoney(left, payment.currency)}.`);
       }
@@ -281,7 +278,7 @@ export async function confirmRefund({ paymentId, version, refundId, transferId }
         throw refuse(422, 'TRANSFER_MISMATCH', 'That entry is not a money-out transfer of this exact amount after the request.');
       }
       const allocation = await TransactionAllocation.findOne({ paymentId: payment._id }).session(session);
-      const full = (await sentTotal(payment._id, session)) === allocation.allocatedMinor;
+      const full = (await returnedMinor(payment._id, session)) === allocation.allocatedMinor;
       const updated = await transition(
         payment,
         full ? 'refunded' : 'partially_refunded',
@@ -316,7 +313,7 @@ export async function cancelRefund({ paymentId, version, refundId, reason }, act
   });
 }
 
-const settledState = async (payment, session) => ((await sentTotal(payment._id, session)) > 0 ? 'partially_refunded' : 'verified');
+const settledState = async (payment, session) => ((await returnedMinor(payment._id, session)) > 0 ? 'partially_refunded' : 'verified');
 
 /** Mark that a customer or bank contests a verified payment. Refunds stop until it is settled. */
 export async function openDispute({ paymentId, version, reason, codeConfirmed }, actor) {
@@ -364,7 +361,7 @@ export async function reversePayment({ paymentId, version, transferId, reason, c
       const payment = await loadCurrent(paymentId, version, REVERSAL_STATES, session);
       const allocation = await TransactionAllocation.findOne({ paymentId: payment._id }).session(session);
       const credit = await BankTransaction.findById(allocation.bankTransactionId).session(session);
-      const left = allocation.allocatedMinor - (await sentTotal(payment._id, session));
+      const left = allocation.allocatedMinor - (await returnedMinor(payment._id, session));
       const entry = await BankTransaction.findOneAndUpdate({ ...reversalFilter(payment, credit, left), _id: transferId }, { $inc: { version: 1 } }, { session });
       if (!entry) {
         throw refuse(422, 'TRANSFER_MISMATCH', `That entry is not ${formatMoney(left, payment.currency)} leaving the same bank after this payment arrived.`);

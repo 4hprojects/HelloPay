@@ -15,6 +15,7 @@ const API_ERRORS = {
 
 const text = (extra = {}) => ({ type: 'string', ...extra });
 const amount = { type: 'integer', minimum: 100, maximum: 25000000, description: 'Integer minor units: 109900 means PHP 1,099.00' };
+const returned = { type: 'integer', minimum: 0, maximum: 25000000, description: 'Money that already went back to the customer, by refund or reversal, in minor units. Added in December 2026.' };
 const currency = text({ enum: ['PHP', 'USD'] });
 const state = text({ enum: ['awaiting_payment', 'proof_submitted', 'processing', 'pending_manual_verification', 'review_required', 'correction_required', 'expired', 'cancelled', 'rejected', 'verified', 'refund_pending', 'partially_refunded', 'disputed', 'refunded', 'reversed'] });
 const object = (properties, required = Object.keys(properties)) => ({ type: 'object', required, properties, additionalProperties: false });
@@ -23,7 +24,7 @@ const json = (name) => ({ 'application/json': { schema: ref(name) } });
 const errors = (...codes) => Object.fromEntries([401, 403, 429, ...codes].sort().map((code) => [code, { description: API_ERRORS[code], content: json('Error') }]));
 const idParameter = { name: 'id', in: 'path', required: true, schema: text(), example: 'HP-DEMO234567' };
 
-const status = { paymentId: text(), orderId: text(), status: state, version: { type: 'integer', minimum: 1, description: 'Increases with each state change. Ignore older versions.' }, amountMinor: amount, currency, verifiedAt: { type: ['string', 'null'], format: 'date-time' } };
+const status = { paymentId: text(), orderId: text(), status: state, version: { type: 'integer', minimum: 1, description: 'Increases with each state change. Ignore older versions.' }, amountMinor: amount, refundedMinor: returned, currency, verifiedAt: { type: ['string', 'null'], format: 'date-time' } };
 const detail = { ...status, description: text(), customer: object({ id: text(), email: text({ description: 'Masked' }) }), returnUrl: text({ format: 'uri' }), expiresAt: text({ format: 'date-time' }), createdAt: text({ format: 'date-time' }) };
 
 const document = {
@@ -76,7 +77,7 @@ const document = {
       Payment: object(detail),
       CreatedPayment: object({ ...detail, checkoutUrl: text({ format: 'uri', description: 'Secret link. Send it only to the customer and do not log it.' }) }),
       Methods: object({ methods: { type: 'array', items: object({ provider: text(), displayName: text(), kind: text({ enum: ['manual_qr', 'redirect'] }), available: { type: 'boolean' } }) } }),
-      Event: object({ eventId: text({ format: 'uuid' }), type: text({ enum: EVENT_TYPES }), schemaVersion: { type: 'integer', const: 1 }, projectId: text({ description: 'Short project ID' }), paymentId: text(), orderId: text(), state, stateVersion: status.version, amountMinor: amount, currency, occurredAt: text({ format: 'date-time' }) }),
+      Event: object({ eventId: text({ format: 'uuid' }), type: text({ enum: EVENT_TYPES }), schemaVersion: { type: 'integer', const: 1 }, projectId: text({ description: 'Short project ID' }), paymentId: text(), orderId: text(), state, stateVersion: status.version, amountMinor: amount, refundedMinor: returned, currency, occurredAt: text({ format: 'date-time' }) }),
       Error: object({ error: object({ code: text(), message: text(), correlationId: text(), details: {} }, ['code', 'message', 'correlationId']) }),
     },
   },

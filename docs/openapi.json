@@ -571,6 +571,7 @@
           "status",
           "version",
           "amountMinor",
+          "refundedMinor",
           "currency",
           "verifiedAt"
         ],
@@ -612,6 +613,12 @@
             "maximum": 25000000,
             "description": "Integer minor units: 109900 means PHP 1,099.00"
           },
+          "refundedMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 25000000,
+            "description": "Money that already went back to the customer, by refund or reversal, in minor units. Added in December 2026."
+          },
           "currency": {
             "type": "string",
             "enum": [
@@ -637,6 +644,7 @@
           "status",
           "version",
           "amountMinor",
+          "refundedMinor",
           "currency",
           "verifiedAt",
           "description",
@@ -682,6 +690,12 @@
             "minimum": 100,
             "maximum": 25000000,
             "description": "Integer minor units: 109900 means PHP 1,099.00"
+          },
+          "refundedMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 25000000,
+            "description": "Money that already went back to the customer, by refund or reversal, in minor units. Added in December 2026."
           },
           "currency": {
             "type": "string",
@@ -740,6 +754,7 @@
           "status",
           "version",
           "amountMinor",
+          "refundedMinor",
           "currency",
           "verifiedAt",
           "description",
@@ -786,6 +801,12 @@
             "minimum": 100,
             "maximum": 25000000,
             "description": "Integer minor units: 109900 means PHP 1,099.00"
+          },
+          "refundedMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 25000000,
+            "description": "Money that already went back to the customer, by refund or reversal, in minor units. Added in December 2026."
           },
           "currency": {
             "type": "string",
@@ -893,6 +914,7 @@
           "state",
           "stateVersion",
           "amountMinor",
+          "refundedMinor",
           "currency",
           "occurredAt"
         ],
@@ -959,6 +981,12 @@
             "minimum": 100,
             "maximum": 25000000,
             "description": "Integer minor units: 109900 means PHP 1,099.00"
+          },
+          "refundedMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 25000000,
+            "description": "Money that already went back to the customer, by refund or reversal, in minor units. Added in December 2026."
           },
           "currency": {
             "type": "string",

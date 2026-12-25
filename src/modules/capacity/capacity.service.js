@@ -227,6 +227,20 @@ export async function matchCredit(transaction, paymentPublicId, session) {
 }
 
 
+/**
+ * Every change to a bank's entries also writes the bank itself. So a bank check or month closing at the same
+ * moment conflicts instead of missing the entry. A credit inside a checked time proves that check wrong:
+ * the bank closes until its own total agrees again. Returns true then.
+ */
+async function touchAccount({ accountId, direction, receiptAt }, session) {
+  const account = await ReceivingAccount.findOneAndUpdate({ _id: accountId }, { $set: { updatedAt: new Date() } }, { session, returnDocument: 'after' });
+  if (direction !== 'in' || !account.reconciledThrough || receiptAt > account.reconciledThrough) {
+    return false;
+  }
+  await ReceivingAccount.updateOne({ _id: accountId }, { $set: { needsCheck: true, reconciledThrough: new Date(receiptAt.getTime() - 1) } }, { session });
+  return true;
+}
+
 /** Record money that actually moved. Incoming credits always count, even past the cap. */
 export async function recordTransaction(provider, input, actor, now = new Date()) {
   const { direction, amountMinor, receiptAt, reference, note, classification, paymentId, confirmedDistinct } = input;
@@ -263,8 +277,9 @@ export async function recordTransaction(provider, input, actor, now = new Date()
       if (direction === 'in' && classification === 'checkout') {
         await matchCredit(transaction, paymentId, session);
       }
+      const recheck = await touchAccount(transaction, session);
       await writeAudit(
-        { ...actor, action: 'capacity.transaction', entityType: 'bank_transaction', entityId: String(transaction._id), after: { provider, direction, amountMinor, periodKey, classification: transaction.classification, paymentId: classification === 'checkout' ? paymentId : null } },
+        { ...actor, action: 'capacity.transaction', entityType: 'bank_transaction', entityId: String(transaction._id), after: { provider, direction, amountMinor, periodKey, classification: transaction.classification, paymentId: classification === 'checkout' ? paymentId : null, ...(recheck ? { recheck } : {}) } },
         session,
       );
       return transaction;
@@ -345,11 +360,9 @@ export async function voidTransaction(provider, transactionId, { reason, codeCon
     await adjust(account._id, entry.periodKey, { [entry.direction === 'in' ? 'grossMinor' : 'outgoingMinor']: -entry.amountMinor }, session);
     if (entry.direction === 'in') {
       await unmatchCredit(entry, now, session);
-      const current = await ReceivingAccount.findById(account._id).session(session);
-      const before = new Date(entry.receiptAt.getTime() - 1);
-      const reconciledThrough = current.reconciledThrough && current.reconciledThrough > before ? before : current.reconciledThrough;
-      await ReceivingAccount.updateOne({ _id: account._id }, { $set: { needsCheck: true, reconciledThrough } }, { session });
+      await ReceivingAccount.updateOne({ _id: account._id }, { $set: { needsCheck: true } }, { session });
     }
+    await touchAccount(entry, session);
     await writeAudit(
       { ...actor, action: 'capacity.void', entityType: 'bank_transaction', entityId: String(entry._id), before: { provider, direction: entry.direction, amountMinor: entry.amountMinor, periodKey: entry.periodKey, classification: entry.classification }, reason: note },
       session,

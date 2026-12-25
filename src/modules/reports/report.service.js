@@ -1,4 +1,4 @@
-// Reports read the live records, so a correction made later also changes an earlier month.
+// Reports read the live records, so a correction made later also changes an earlier month. month.service.js keeps fixed copies.
 import mongoose from 'mongoose';
 import { config } from '../../config/index.js';
 import { AppError } from '../../lib/errors.js';
@@ -86,7 +86,7 @@ async function sales(filters) {
       return;
     }
     const key = [item.projectId, provider, item.currency].join(' ');
-    const row = rows.get(key) ?? { project: names.get(String(item.projectId)), bank: nameOf(provider), currency: item.currency, count: 0, verifiedMinor: 0, refundedMinor: 0 };
+    const row = rows.get(key) ?? { projectId: item.projectId, project: names.get(String(item.projectId)), bank: nameOf(provider), currency: item.currency, count: 0, verifiedMinor: 0, refundedMinor: 0 };
     for (const [field, amount] of Object.entries(fields)) {
       row[field] += amount;
     }

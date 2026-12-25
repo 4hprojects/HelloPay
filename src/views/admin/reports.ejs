@@ -2,7 +2,7 @@
   const money = (list) => list.length ? list.map((item) => `${item.count} for ${formatMoney(item.total, item._id)}`).join(', ') : 'None';
 %>
 <%- include('../partials/admin-start', { title, section: '/admin/reports' }) %>
-<h1>Reports</h1>
+<div class="row between"><h1>Reports</h1><% if (can('capacity.read')) { %><a href="/admin/reports/months">Month end</a><% } %></div>
 <form class="stack" method="get" action="/admin/reports">
   <%- include('../partials/form-error', { error }) %>
   <div class="filters">

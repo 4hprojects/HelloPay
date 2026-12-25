@@ -1,5 +1,12 @@
 # Changelog
 
+## IMP-3: bookkeeping and project contract — 2026-12-25
+- New Month end page under Reports: close a finished month after its bank checks, and keep a fixed copy of its totals. Later changes show, and the month can be closed again with a reason.
+- A credit typed in for a time that was already checked now closes that bank until its total is checked again.
+- Status answers and project updates have a new field, `refundedMinor`: the money that already went back to the customer.
+- A payment is refused with `CURRENCY_NOT_AVAILABLE` when the project has no payment method for its currency. Before, the customer got a checkout that nobody could pay.
+- Verified locally: lint clean, 249 unit and integration tests, 96 browser tests and the restore rehearsal passed.
+
 ## IMP-2: staff accounts and alerts — 2026-12-25
 - New Staff page for Super Admins: add a person, add or remove roles, turn an account off or on, sign it out everywhere, or reset its sign-in. Each change needs a reason and a new code, and is audited.
 - The last Super Admin who can sign in cannot be removed, also when two people try at the same moment.

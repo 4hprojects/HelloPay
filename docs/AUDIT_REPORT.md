@@ -98,12 +98,12 @@ Method: the server code, views, browser scripts, staging files, main documents a
 | R06 | High | Staff access cannot be removed, and passwords and authenticators cannot be replaced | A former or compromised account stays active | `auth.service.js` | IMP-2 | Fixed |
 | R07 | Medium | Project keys end after 90 days without a warning | A project's checkout stops | `project.service.js`, `checks.js` | IMP-2 | Fixed |
 | R08 | Medium | Ten warning emails use up the day's alert allowance | A critical alert is not emailed | `queueAlertEmail` | IMP-2 | Fixed |
-| R09 | Medium | A credit added to a checked earlier month is not compared again, and there is no fixed month-end copy | Old reports change silently | `recordTransaction` | IMP-3 | Open |
-| R10 | Medium | Projects do not learn the amount of a partial refund | Wrong sales totals in the project | `webhooks/outbox.js` | IMP-3 | Open |
+| R09 | Medium | A credit added to a checked earlier month is not compared again, and there is no fixed month-end copy | Old reports change silently | `recordTransaction` | IMP-3 | Fixed |
+| R10 | Medium | Projects do not learn the amount of a partial refund | Wrong sales totals in the project | `webhooks/outbox.js` | IMP-3 | Fixed |
 | R11 | Medium | Payments cannot be searched, and the audit log shows only 100 entries | Slow support, history out of reach | `payment.admin.js` | IMP-4 | Open |
 | R12 | Medium | `ENCRYPTION_KEY` cannot be replaced | No recovery from a leaked key | `lib/crypto.js` | IMP-5 | Open |
 | R13 | Medium | CI actions and images are not pinned, and recovery tests do not run in CI | Supply chain and recovery risk | `ci.yml`, `Dockerfile` | IMP-5 | Open |
 | R14 | Low | Daily bank work is slow, and a form error uses up an authenticator code | Wasted time and mistakes | `limit.ejs` | IMP-4 | Open |
-| R15 | Low | USD payments can be created although nobody can pay them | Dead checkout | `payment.input.js` | IMP-3 | Open |
+| R15 | Low | USD payments can be created although nobody can pay them | Dead checkout | `payment.input.js` | IMP-3 | Fixed |
 | R16 | Low | Some documents are out of date, and some admin queries leave out the environment | Confusion | `method.admin.js` | IMP-6 | Open |
 | R17 | High | A bank check could free an order whose money was already matched at another bank | The customer could be asked to pay twice | `capacity.service.js`, `reconcile` | IMP-1 | Found while testing R02, reproduced, fixed |
