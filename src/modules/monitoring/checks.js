@@ -117,7 +117,7 @@ export function offsiteProblems(latest, good, now) {
 
 async function recovery(now) {
   const last = (kind) => OperationRecord.findOne({ ...scope, kind }).sort({ createdAt: -1 }).lean();
-  const [state, backup, test, integrity] = await Promise.all([SystemState.findById(config.environment).lean(), OperationRecord.findOne({ ...scope, kind: 'backup', ok: true }).sort({ createdAt: -1 }).lean(), last('restore_test'), last('integrity')]);
+  const [state, backup, test, integrity, lastTry] = await Promise.all([SystemState.findById(config.environment).lean(), OperationRecord.findOne({ ...scope, kind: 'backup', ok: true }).sort({ createdAt: -1 }).lean(), last('restore_test'), OperationRecord.findOne({ ...scope, kind: 'integrity', unfinished: { $ne: true } }).sort({ createdAt: -1 }).lean(), last('integrity')]);
   const found = [];
   if (state?.outboundHold) {
     found.push(problem('recovery.hold', 'critical', 'This is a restored copy: sending is off', 'Follow the restore steps, then turn sending on.', '/admin/health'));
@@ -137,6 +137,9 @@ async function recovery(now) {
   }
   if (integrity && !integrity.ok) {
     found.push(problem('integrity.failed', 'critical', 'Financial records do not agree', `${integrity.detail}. Stop approving payments and contact the developer.`, '/admin/health'));
+  }
+  if (lastTry?.unfinished) {
+    found.push(problem('integrity.unfinished', 'critical', 'The financial record check does not work', 'Nobody knows now whether the records agree. It tries again every 30 minutes. If this stays, contact the developer.', '/admin/health'));
   }
   return found;
 }

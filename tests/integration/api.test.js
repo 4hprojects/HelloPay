@@ -5,6 +5,9 @@ import { test } from 'node:test';
 import request from 'supertest';
 import { AuditLog } from '../../src/modules/audit/audit.js';
 import { withTransaction } from '../../src/lib/database.js';
+import { CheckoutReservation } from '../../src/modules/capacity/capacity.model.js';
+import { recordTransaction } from '../../src/modules/capacity/capacity.service.js';
+import { selectMethod } from '../../src/modules/checkout/checkout.service.js';
 import { Payment, PaymentEvent } from '../../src/modules/payments/payment.model.js';
 import { transition } from '../../src/modules/payments/payment.service.js';
 import { ApiCredential, Project } from '../../src/modules/projects/project.model.js';
@@ -137,6 +140,30 @@ test('expiry frees the order only if no QR was shown', async () => {
     assert.equal((await createViaApi(context.app, key, body)).status, expected);
     assert.equal((await get(key, `/payments/${created.paymentId}/status`)).body.status, 'expired');
   }
+});
+
+test('R05: an expired payment whose QR was shown can be cancelled to free the order, unless its money is known', async () => {
+  const { key, project } = await makeProject();
+  await makeMethods(project);
+  const method = await PaymentMethod.findOne({ provider: 'maribank' });
+  const expireAfterQr = async (body) => {
+    const { body: created } = await createViaApi(context.app, key, body);
+    await selectMethod(await Payment.findOne({ publicId: created.paymentId }), method._id);
+    await Payment.updateOne({ publicId: created.paymentId }, { expiresAt: new Date(Date.now() - 1000) });
+    return created.paymentId;
+  };
+  const body = paymentBody();
+  const id = await expireAfterQr(body);
+  assert.equal((await createViaApi(context.app, key, body)).body.error.code, 'ORDER_HAS_ACTIVE_PAYMENT');
+  assert.equal((await post(key, `/payments/${id}/cancel`)).body.status, 'cancelled');
+  assert.equal((await createViaApi(context.app, key, body)).status, 201);
+  assert.equal((await CheckoutReservation.findOne({ paymentId: (await Payment.findOne({ publicId: id }))._id })).state, 'active', 'the bank room waits for the bank check');
+
+  const paid = await expireAfterQr(paymentBody());
+  await recordTransaction('maribank', { direction: 'in', amountMinor: 109_900, receiptAt: new Date(), reference: '', note: '', classification: 'checkout', paymentId: paid, confirmedDistinct: true }, { actorType: 'user', actorId: 'finance-test' });
+  const refused = await post(key, `/payments/${paid}/cancel`);
+  assert.deepEqual([refused.status, refused.body.error.code], [409, 'NOT_CANCELLABLE']);
+  assert.equal((await Payment.findOne({ publicId: paid })).holdsOrder, true);
 });
 
 test('state changes: one parallel winner, no verification, and history is append-only', async () => {

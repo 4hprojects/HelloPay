@@ -14,6 +14,7 @@ const HOUR = 60 * MINUTE;
 const BEAT_MS = 30_000;
 const REOPEN_MS = HOUR; // a problem that returns this soon is the same alert, without another email
 const INTEGRITY_MS = 6 * HOUR;
+const INTEGRITY_RETRY_MS = 30 * MINUTE;
 const _id = config.environment;
 const scope = { environment: config.environment };
 
@@ -52,12 +53,21 @@ export async function syncAlerts(problems, now = new Date()) {
   });
 }
 
-async function runIntegrity(now) {
+/** Compare the financial records. A comparison that breaks is recorded, so that it becomes an alert instead of stopping all of them. */
+async function runIntegrity(now, check) {
   const last = await OperationRecord.findOne({ ...scope, kind: 'integrity' }).sort({ createdAt: -1 }).lean();
-  if (last && now - last.createdAt < INTEGRITY_MS) {
+  if (last && now - last.createdAt < (last.unfinished ? INTEGRITY_RETRY_MS : INTEGRITY_MS)) {
     return;
   }
-  const { problems, checked } = await checkIntegrity();
+  let result;
+  try {
+    result = await check();
+  } catch (error) {
+    logger.error('financial record check failed', { name: error.name, errorCode: error.code });
+    await OperationRecord.create({ kind: 'integrity', ok: false, unfinished: true, detail: `The check stopped: ${error.name}` });
+    return;
+  }
+  const { problems, checked } = result;
   for (const { rule, id, detail } of problems.slice(0, 20)) {
     logger.error('financial records do not agree', { rule, id, detail });
   }
@@ -65,7 +75,7 @@ async function runIntegrity(now) {
 }
 
 /** One run. Processes share a lease, so several of them still make one run a minute. */
-export async function runMonitor(now = new Date(), { force = false } = {}) {
+export async function runMonitor(now = new Date(), { force = false, check = checkIntegrity } = {}) {
   try {
     const mine = await SystemState.updateOne({ _id, ...(force ? {} : { $or: [{ nextRunAt: null }, { nextRunAt: { $lte: now } }] }) }, { $set: { nextRunAt: new Date(now.getTime() + MINUTE) } }, { upsert: true });
     if (!mine.modifiedCount && !mine.upsertedCount) {
@@ -77,7 +87,7 @@ export async function runMonitor(now = new Date(), { force = false } = {}) {
     }
     throw error;
   }
-  await runIntegrity(now);
+  await runIntegrity(now, check);
   await syncAlerts(await collectProblems(now), now);
   await SystemState.updateOne({ _id }, { $set: { lastRunAt: now } });
   return true;

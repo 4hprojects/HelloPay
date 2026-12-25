@@ -6,6 +6,7 @@ import { writeAudit } from '../audit/audit.js';
 import { TransactionAllocation } from '../payments/allocation.model.js';
 import { Payment } from '../payments/payment.model.js';
 import { expireIfDue } from '../payments/payment.service.js';
+import { PAID_STATES } from '../payments/states.js';
 import {
   BankReconciliation,
   BankTransaction,
@@ -118,12 +119,20 @@ export async function capacityOf(provider, { now = new Date(), amountMinor = 1 }
 export const openReservation = (paymentId, accountId, session = null) =>
   CheckoutReservation.findOne({ paymentId, accountId, state: { $in: OPEN_STATES } }).session(session);
 
+/** True once an actual credit is matched to the payment, at any bank. It may not be verified yet. */
+export const hasMatchedCredit = async (paymentId, session = null) =>
+  Boolean(await CheckoutReservation.exists({ paymentId, state: 'matched' }).session(session));
+
 /**
  * Reserve room for a payment before its QR is shown. Must run in the caller's transaction,
  * after `ensurePeriod`. The conditional update is what prevents two checkouts from
  * together passing the cap.
  */
 export async function reserve({ payment, account, expiresAt, now }, session) {
+  // Its money already counts as gross. More room would count it twice, and a new QR invites a second transfer.
+  if (await hasMatchedCredit(payment._id, session)) {
+    throw refuse(409, 'MONEY_BEING_CHECKED', 'A transfer for this payment is already being checked. Do not pay again. Send your proof below.');
+  }
   // Every earlier QR of this payment keeps its room: the customer could still pay it.
   await CheckoutReservation.updateOne(
     { paymentId: payment._id, state: 'active', accountId: { $ne: account._id } },
@@ -413,7 +422,8 @@ export async function reconcile(provider, { coveredThrough, statementGrossMinor 
     const stateOf = new Map(payments.map((payment) => [String(payment._id), payment.state]));
     const releasable = candidates.filter((item) => {
       const state = stateOf.get(String(item.paymentId));
-      const finished = item.state === 'held' || (item.state === 'active' ? ['expired', 'cancelled'].includes(state) : state === 'rejected');
+      // A paid payment stands on its credit at one bank, so its room at any other bank is over.
+      const finished = item.state === 'held' || PAID_STATES.includes(state) || (item.state === 'active' ? ['expired', 'cancelled'].includes(state) : state === 'rejected');
       // An unexplained credit of the same amount could be this customer's money.
       const mayBePaid = unexplained.some((credit) => credit.amountMinor === item.amountMinor && credit.receiptAt >= item.createdAt - 60_000);
       return finished && !mayBePaid;
@@ -427,9 +437,9 @@ export async function reconcile(provider, { coveredThrough, statementGrossMinor 
     const ids = releasable.map((item) => item._id);
     await CheckoutReservation.updateMany({ _id: { $in: ids } }, { $set: { state: 'released', closedAt: now } }, { session });
     // No money arrived, so the customer may safely start a new checkout for the order,
-    // unless another bank still holds room for the same payment.
+    // unless another bank still holds room for the same payment, or already received its money.
     const paymentIds = releasable.map((item) => item.paymentId);
-    const stillOpen = await CheckoutReservation.distinct('paymentId', { paymentId: { $in: paymentIds }, state: { $in: OPEN_STATES } }).session(session);
+    const stillOpen = await CheckoutReservation.distinct('paymentId', { paymentId: { $in: paymentIds }, state: { $in: [...OPEN_STATES, 'matched'] } }).session(session);
     await Payment.updateMany({ _id: { $in: paymentIds, $nin: stillOpen }, state: { $in: ['expired', 'rejected'] } }, { $set: { holdsOrder: false } }, { session });
 
     await ReceivingAccount.updateOne({ _id: account._id }, { $set: { reconciledThrough: coveredThrough, needsCheck: false } }, { session });

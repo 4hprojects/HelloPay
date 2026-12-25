@@ -188,6 +188,36 @@ test('several processes share one run a minute', async () => {
   assert.equal(await Alert.countDocuments({ key: 'worker.notifier', closedAt: null }), 1);
 });
 
+test('R04: a record check that breaks is itself an alert, and hides no other alert', async () => {
+  await makeAdmin();
+  let runs = 0;
+  const broken = { check: async () => { runs += 1; throw new Error('boom'); } };
+  const start = Date.now();
+  const at = (minutes) => new Date(start + minutes * MINUTE);
+  assert.equal(await runMonitor(at(0), broken), true);
+  const open = await Alert.distinct('key', { closedAt: null });
+  assert.ok(open.includes('worker.notifier'), 'the other checks still ran');
+  assert.ok(open.includes('integrity.unfinished'));
+  assert.ok(!open.includes('integrity.failed'), 'nothing says that the records are wrong');
+  assert.equal(await EmailMessage.countDocuments({ purpose: 'alert' }), 1);
+
+  await runMonitor(at(2), broken);
+  assert.equal(runs, 1, 'not again every minute');
+  await runMonitor(at(31), broken);
+  assert.equal(runs, 2);
+  await runMonitor(at(62));
+  assert.equal(await Alert.countDocuments({ key: 'integrity.unfinished', closedAt: null }), 0);
+});
+
+test('R04: a broken check does not hide records that were found wrong before', async () => {
+  const add = (extra) => OperationRecord.create({ kind: 'integrity', ok: false, detail: 'x', ...extra });
+  await add({});
+  await add({ unfinished: true });
+  const found = await keys('recovery');
+  assert.ok(found.includes('integrity.failed:critical'));
+  assert.ok(found.includes('integrity.unfinished:critical'));
+});
+
 test('T30: a restored copy sends nothing and opens no checkout until a person has checked it', async () => {
   const { project, key } = await makeProject();
   await makeMethods(project);

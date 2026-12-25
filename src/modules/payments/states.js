@@ -8,7 +8,8 @@ export const TRANSITIONS = Object.freeze({
   review_required: ['pending_manual_verification', 'verified', 'correction_required', 'rejected'],
   correction_required: ['proof_submitted', 'review_required', 'rejected'],
   // Money may arrive after a session closes, so closed sessions can still enter review.
-  expired: ['review_required'],
+  // An expired session can be given up, which frees the order for a new one.
+  expired: ['cancelled', 'review_required'],
   cancelled: ['review_required'],
   rejected: ['review_required'],
   verified: ['refund_pending', 'disputed', 'reversed'],
@@ -25,3 +26,6 @@ export const canTransition = (from, to) => Object.hasOwn(TRANSITIONS, from) && T
 
 /** States in which a customer may add proof. Closed sessions accept late proof for review. */
 export const PROOF_STATES = Object.freeze(['awaiting_payment', 'correction_required', 'expired', 'cancelled']);
+
+/** States that are possible only after a bank credit was allocated to the payment. */
+export const PAID_STATES = Object.freeze(['verified', 'refund_pending', 'partially_refunded', 'refunded', 'disputed', 'reversed']);

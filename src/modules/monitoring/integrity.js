@@ -6,10 +6,10 @@ import { ProofAttempt } from '../evidence/proof.model.js';
 import { readEvidence } from '../evidence/storage.js';
 import { TransactionAllocation } from '../payments/allocation.model.js';
 import { Payment, PaymentEvent } from '../payments/payment.model.js';
+import { PAID_STATES } from '../payments/states.js';
 import { Refund } from '../review/refund.model.js';
 
 const scope = { environment: config.environment };
-const PAID_STATES = ['verified', 'refund_pending', 'partially_refunded', 'refunded', 'disputed', 'reversed'];
 
 /** Each bank month's counters equal the entries and open checkouts they summarize. */
 async function checkCounters(add, session) {

@@ -22,12 +22,25 @@ Status (24 December 2026): HP-00 complete. Owner approved HP-01 to HP-12, local 
 
 Per phase: record status, branch/commit, evidence paths, implementation decisions, tests run/results, migrations, rollback, known issues and next dependencies. Audit first; do not silently expand scope. Resolve routine choices autonomously after plan approval; escalate money/security/legal ambiguity. Do not execute live money movements. Proposed defaults to validate: 30-min reservation, 10MB upload, 90-day hot evidence, daily reconciliation, buffer, SLA, exact PayPal currency/fee policy, OCR thresholds and infrastructure capacity. No confirmed bank commercial permission or provider reset behavior yet.
 
+## Improvement phases (review of December 2026)
+
+The owner approved these on 2026-12-25 after a full review. The findings R01 to R16 are in AUDIT_REPORT.md. They are local and sandbox only, and do not replace HP-13.
+
+| Phase | Scope | Status |
+|---|---|---|
+| IMP-1 | Safety and money correctness: R01 to R05, R17 | Built and tested locally |
+| IMP-2 | Staff accounts and alerts: R06 to R08 | Not started |
+| IMP-3 | Bookkeeping and project contract: R09, R10, R15 | Not started |
+| IMP-4 | Daily work and checkout: R11, R14 | Not started |
+| IMP-5 | Key replacement and supply chain: R12, R13 | Not started |
+| IMP-6 | Scale check and close-out: R16 | Not started |
+
 ## Phase record
 
 | Phase | Status | Evidence |
 |---|---|---|
 | HP-00 | Complete, 2026-12-24 | AUDIT_REPORT.md |
-| HP-01 | Built and tested locally. CI workflow written, not run on GitHub | tests/integration/auth.test.js, scripts/rehearse-restore.sh |
+| HP-01 | Built and tested locally. CI passes on GitHub with Node 22 and 24 | tests/integration/auth.test.js, scripts/rehearse-restore.sh |
 | HP-02 | Built and tested locally | tests/integration/api.test.js, openapi.json |
 | HP-03 | Built and tested locally, awaiting owner visual review. PayPal sandbox not connected: no credentials | tests/integration/checkout.test.js, tests/e2e, screenshots/ |
 | HP-04 | Built and tested locally. Alerts and daily counts came in HP-10, entry correction in HP-07 | tests/integration/capacity.test.js, tests/unit/capacity-display.test.js, screenshots/admin-maribank.png |
@@ -44,7 +57,7 @@ Per phase: record status, branch/commit, evidence paths, implementation decision
 
 Decisions made while building:
 - The `created` state is not stored. A payment starts as `awaiting_payment`, matching the API example.
-- One order can hold one open payment. Expiry frees the order only if no QR was shown; otherwise the project must cancel first, because the customer may already have paid.
+- One order can hold one open payment. Expiry frees the order only if no QR was shown; otherwise the project or the customer must give the session up first, because the customer may already have paid. Since IMP-1 this also works after expiry. Before, the order stayed blocked until the next bank check, and the page gave wrong advice.
 - Moving a payment to `verified` is refused in code unless an allocated bank credit exists, whoever asks.
 - Sessions expire when next read, or within about 30 seconds while the notification worker runs.
 - Checkout links do not expire for viewing status, so late payers can still send proof.
@@ -52,6 +65,8 @@ Decisions made while building:
 - If a customer switches bank, both banks keep the amount reserved, because the first QR code may already have been paid.
 - An expired checkout keeps its room until the next matching bank check. An unexplained credit of the same amount also keeps it.
 - Proof that arrives after release is counted again, even past the cap.
+- Once a credit is matched to a payment, no method can be chosen and no QR is shown. The page says that a transfer is being checked, not that the payment arrived, because only an approval says that.
+- A payment that is paid through one bank gives up its room at other banks at their next matching check.
 - Real QR codes stay blocked in the sandbox until live activation (HP-13).
 - Receipt jobs run from MongoDB with leases, not BullMQ. One polling worker needs no second queue to rebuild after Redis loss. HP-08 uses the same pattern for project updates.
 - HP-05 stores text as read. Turning it into amounts, references and dates is HP-06, and look-alike characters are never corrected silently.
@@ -64,7 +79,7 @@ Decisions made while building:
 - Money matched to a payment blocks rejection. Approve it, then refund it, so no received money is lost from the records.
 - Removing a bank entry lowers gross, the only action that can. It also closes the bank until the bank's own total agrees, so it cannot be used to make room under the cap.
 - `correction_required` can go back to review without a new proof, because money can arrive meanwhile.
-- Internal steps send no update, so `stateVersion` can skip numbers. The steps are processing, waiting for manual verification, cancelled by the project, refund requested, refund cancelled and disputed.
+- Internal steps send no update, so `stateVersion` can skip numbers. The steps are processing, waiting for manual verification, cancelled by the project or the customer, refund requested, refund cancelled and disputed.
 - Updates are sent one at a time per project and to five projects at once, so a slow project delays only itself.
 - Any answer other than 2xx, 408, 425, 429 or 5xx counts as a refusal and waits for an admin.
 - The signature header holds two values for 24 hours after a secret is replaced. The event ID header is not signed, so receivers use the ID in the body.
@@ -138,3 +153,5 @@ Known issues in HP-04:
 - Many abandoned checkouts can fill a bank until the next check. Checking more often frees the room.
 
 Rollback: these phases have no deployed data. HP-12 adds a `kind` field to refunds; code from before HP-12 would show a reversal as a refund. For HP-11, turn off `HELLOPAY_SHOP_ENABLED` in HelloRun and keep its tables. Return to an earlier commit and use a new database. The only migration is in HP-07: startup replaces one index on bank_reconciliations, and can run again safely. HP-04 only adds collections: receiving_accounts, bank_usage_periods, checkout reservations, bank transactions and bank reconciliations. HP-05 adds ocr_jobs and ocr_results. HP-06 adds proof_checks, filled for older proofs when the worker starts. HP-07 adds transaction_allocations and refunds. HP-10 adds worker_heartbeats, system_state, alerts and operation_records. Code from before HP-10 ignores the hold on a restored copy, so do not run it there. HP-09 adds email_outbox, email_usage, email_events and mock_provider_emails; earlier code ignores them and sends no email. HP-08 adds webhook_deliveries and a webhook field on projects; code from before HP-08 ignores both and sends no updates. Code from before HP-07 would count removed bank entries again, so do not go back once an entry was removed. Code from before HP-05 cannot open encrypted proof images, so keep HP-05 or later once new proofs exist.
+
+Rollback of IMP-1: no migration. Earlier code can read all its data. It shows a record check that broke as "records do not agree", and it cannot cancel expired payments.

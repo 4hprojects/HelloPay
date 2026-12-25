@@ -1,5 +1,14 @@
 # Changelog
 
+## IMP-1: safety and money correctness — 2026-12-25
+- Development refuses to start with a database on another machine, unless `ALLOW_REMOTE_DATABASE=true`. If `.env` sets `MONGODB_URI` twice, remove the wrong line.
+- Fixed: after a customer switched bank and the first bank received the money, the second bank kept its room forever. Its next matching check now releases it, also for older payments.
+- Fixed: choosing a method after a transfer was matched counted the money twice. The page now hides the QR and says not to pay again.
+- Fixed: a bank check could free an order whose money was already matched at another bank.
+- Fixed: a financial record check that broke stopped all alerts. It is now an alert itself and is tried again every 30 minutes.
+- Customers who did not pay in time can press "I did not pay, start again". Projects can also cancel an expired payment. Bank room stays counted until the next bank check.
+- Verified locally: lint clean, 231 unit and integration tests, 81 browser tests, the load test, the restore rehearsal and the financial record check passed.
+
 ## Off-site backups and test fix — 2026-12-24
 - Staging can copy its encrypted backups to a private Cloudflare R2 bucket. The copies are compared after sending, and removing a file on the server does not remove its copy. It is off until the four `STAGING_R2_` settings are filled in.
 - Added `staging.sh offsite` and `staging.sh offsite-fetch`. System health warns when a copy fails or is over 26 hours old.

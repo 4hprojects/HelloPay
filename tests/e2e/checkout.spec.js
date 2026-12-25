@@ -51,6 +51,20 @@ for (const part of [0, 1, 2]) {
   });
 }
 
+test('R05: after the time ends, a customer who did not pay can start again', async ({ page, server }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const checkout = await makeCheckout(server.app);
+  await reveal(checkout);
+  await Payment.updateOne({ _id: checkout.payment._id }, { expiresAt: new Date(0) });
+  await page.goto(checkout.path);
+  await page.getByRole('button', { name: 'I did not pay, start again' }).click();
+  await expect(page.locator('[data-state]')).toHaveAttribute('data-state', 'cancelled');
+  await expect(page.getByRole('link', { name: 'Return to the site to pay again' })).toHaveAttribute('href', checkout.body.returnUrl);
+  await expect(page.getByRole('button', { name: 'Send proof' })).toBeVisible();
+  await expectNoOverflow(page);
+  await expectAccessible(page);
+});
+
 test('T34: the whole payment works with a keyboard only', async ({ page, server }) => {
   const checkout = await makeCheckout(server.app);
   await page.goto(checkout.path);

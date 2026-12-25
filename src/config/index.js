@@ -3,6 +3,16 @@ import path from 'node:path';
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const ENVIRONMENTS = ['development', 'test', 'staging'];
 
+/** True when every server in a MongoDB address is this computer. An address that is not understood is not local. */
+function isLocalMongo(uri) {
+  const [, authority] = /^mongodb:\/\/([^/?]+)/.exec(uri) ?? [];
+  if (!authority) {
+    return false; // mongodb+srv always names other machines
+  }
+  const hosts = authority.slice(authority.lastIndexOf('@') + 1).split(',');
+  return hosts.every((host) => LOCAL_HOSTS.has(host.replace(/:\d+$/, '')));
+}
+
 /**
  * Validate environment variables and return an immutable config.
  * Throws one error that lists every problem, naming variables but never values.
@@ -55,6 +65,10 @@ export function loadConfig(source) {
   }
 
   const mongoUri = required('MONGODB_URI');
+  // Seed scripts and unfinished code run in development, so they must not reach a shared database by accident.
+  if (environment === 'development' && mongoUri && !isLocalMongo(mongoUri) && read('ALLOW_REMOTE_DATABASE') !== 'true') {
+    problems.push('MONGODB_URI names a database on another machine. Use the local one, or set ALLOW_REMOTE_DATABASE=true. If .env sets a name twice, the last line counts');
+  }
   const redisUrl = read('REDIS_URL');
   if (environment === 'staging' && !redisUrl) {
     problems.push('REDIS_URL is required in staging');

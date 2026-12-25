@@ -41,3 +41,26 @@ test('only the pretend email sender can be chosen, and the caps cannot be raised
   assert.equal(loaded.emailDailyCap, 40);
   assert.ok(!JSON.stringify(loaded).includes('stays-unused'));
 });
+
+test('R01: development refuses a database on another machine unless that is said on purpose', () => {
+  const dev = { ...valid, APP_ENVIRONMENT: 'development' };
+  const remote = [
+    'mongodb+srv://person:hidden-word@cluster.example.net/app',
+    'mongodb://person:hidden-word@db.example.net:27017/app',
+    'mongodb://127.0.0.1:27017,db.example.net:27017/app',
+    'mongodb://localhost@db.example.net/app',
+    'mongodb://127.0.0.1.example.net/app',
+  ];
+  for (const MONGODB_URI of remote) {
+    assert.throws(() => loadConfig({ ...dev, MONGODB_URI }), (error) => {
+      assert.match(error.message, /MONGODB_URI.*ALLOW_REMOTE_DATABASE/);
+      assert.doesNotMatch(error.message, /hidden-word|example\.net/);
+      return true;
+    });
+    assert.ok(loadConfig({ ...dev, MONGODB_URI, ALLOW_REMOTE_DATABASE: 'true' }));
+  }
+  for (const host of ['127.0.0.1:27019', 'localhost', '[::1]:27017', 'me:secret@localhost:27017', '127.0.0.1:1,localhost:2']) {
+    assert.ok(loadConfig({ ...dev, MONGODB_URI: `mongodb://${host}/app?replicaSet=rs0` }));
+  }
+  assert.ok(loadConfig({ ...valid, APP_ENVIRONMENT: 'staging', REDIS_URL: 'redis://redis', MONGODB_URI: remote[1] }), 'staging has its own database server');
+});

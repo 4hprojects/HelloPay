@@ -276,7 +276,8 @@
     },
     "/payments/{id}/cancel": {
       "post": {
-        "summary": "Cancel an unpaid, open payment",
+        "summary": "Cancel an unpaid payment",
+        "description": "Works for awaiting_payment and expired, and frees the order for a new payment. Refused with NOT_CANCELLABLE once proof was sent or a transfer is being checked.",
         "parameters": [
           {
             "name": "id",

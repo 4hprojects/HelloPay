@@ -43,7 +43,7 @@ const document = {
     },
     '/payments/{id}': { get: { summary: 'Read a payment', parameters: [idParameter], responses: { 200: { description: 'Payment', content: json('Payment') }, ...errors(404) } } },
     '/payments/{id}/status': { get: { summary: 'Read only the status', parameters: [idParameter], responses: { 200: { description: 'Status', content: json('Status') }, ...errors(404) } } },
-    '/payments/{id}/cancel': { post: { summary: 'Cancel an unpaid, open payment', parameters: [idParameter], responses: { 200: { description: 'Cancelled', content: json('Status') }, ...errors(404, 409) } } },
+    '/payments/{id}/cancel': { post: { summary: 'Cancel an unpaid payment', description: 'Works for awaiting_payment and expired, and frees the order for a new payment. Refused with NOT_CANCELLABLE once proof was sent or a transfer is being checked.', parameters: [idParameter], responses: { 200: { description: 'Cancelled', content: json('Status') }, ...errors(404, 409) } } },
     '/payment-methods': {
       get: {
         summary: 'List methods for an amount',

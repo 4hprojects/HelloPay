@@ -11,6 +11,7 @@ import { nextPeriodStart, parseManilaTime, periodKeyOf, periodStart } from '../.
 import { selectMethod } from '../../src/modules/checkout/checkout.service.js';
 import { Payment } from '../../src/modules/payments/payment.model.js';
 import { PaymentMethod } from '../../src/modules/providers/method.model.js';
+import { approvePayment } from '../../src/modules/review/review.service.js';
 
 const context = useApp();
 const ACTOR = { actorType: 'user', actorId: 'finance-test' };
@@ -288,6 +289,66 @@ test('T17: a new month carries open amounts, stays closed until checked, and lat
   await reconcile('maribank', { coveredThrough: new Date(periodStart('2031-01') - 1), statementGrossMinor: 109_900 }, ACTOR, january);
   await reconcile('maribank', { coveredThrough: january, statementGrossMinor: 0 }, ACTOR, january);
   assert.equal((await capacityOf('maribank', { now: january })).accepts, true);
+});
+
+/** The customer sees both banks, sends proof for CIMB, but the money arrived at MariBank. */
+async function paidAtFirstBank() {
+  const { payment, path } = await open();
+  await choose(payment, 'maribank');
+  await choose(payment, 'cimb');
+  assert.equal((await sendProof(path)).status, 201);
+  await age(payment);
+  await Payment.collection.updateOne({ _id: payment._id }, { $set: { state: 'pending_manual_verification' } });
+  const money = await recordTransaction('maribank', credit(109_900, { classification: 'unknown', receiptAt: minutesAgo(40) }), ACTOR);
+  const { version } = await reload(payment);
+  await approvePayment({ paymentId: payment._id, version, creditId: money._id, reason: 'Paid at the first bank', codeConfirmed: true }, ACTOR);
+  return payment;
+}
+
+test('R02: room at a second bank is released once the payment is verified through the first', async () => {
+  const payment = await paidAtFirstBank();
+  assert.equal((await reload(payment)).state, 'verified');
+  assert.equal((await numbers('cimb')).pending, 109_900, 'approval alone frees nothing');
+  const record = await reconcile('cimb', { coveredThrough: new Date(), statementGrossMinor: 0 }, ACTOR);
+  assert.deepEqual([record.releasedCount, record.releasedMinor], [1, 109_900]);
+  assert.deepEqual(await numbers('cimb'), { gross: 0, pending: 0, reserved: 0, available: LIMIT });
+  assert.equal((await numbers('maribank')).gross, 109_900);
+  assert.equal((await reload(payment)).holdsOrder, true, 'a paid order stays paid');
+});
+
+test('R02: an unexplained equal credit at the second bank keeps the room, because the customer may have paid twice', async () => {
+  await paidAtFirstBank();
+  await recordTransaction('cimb', credit(109_900, { classification: 'unknown', receiptAt: minutesAgo(20) }), ACTOR);
+  await reconcile('cimb', { coveredThrough: new Date(), statementGrossMinor: 109_900 }, ACTOR);
+  assert.equal((await numbers('cimb')).pending, 109_900);
+});
+
+test('R03: once money is matched, choosing a method again adds no room and shows no other QR', async () => {
+  const { payment, path } = await open();
+  await choose(payment, 'maribank');
+  await recordTransaction('maribank', credit(109_900, { classification: 'checkout', paymentId: payment.publicId }), ACTOR);
+  for (const provider of ['maribank', 'cimb']) {
+    await assert.rejects(choose(payment, provider), { code: 'MONEY_BEING_CHECKED' });
+  }
+  assert.deepEqual(await numbers('maribank'), { gross: 109_900, pending: 0, reserved: 0, available: LIMIT - 109_900 });
+  assert.equal((await numbers('cimb')).reserved, 0);
+  const page = (await http().get(`${path}?change=1`)).text;
+  assert.match(page, /Do not pay again/);
+  assert.doesNotMatch(page, /qr\.png|name="method"/);
+  assert.equal((await http().get(`${path}/qr.png`)).status, 404);
+  assert.equal((await sendProof(path)).status, 201, 'proof is still welcome');
+});
+
+test('a bank check never frees an order whose money is matched at another bank', async () => {
+  const { payment } = await open();
+  await choose(payment, 'maribank');
+  await choose(payment, 'cimb');
+  await age(payment);
+  await recordTransaction('maribank', credit(109_900, { classification: 'checkout', paymentId: payment.publicId, receiptAt: minutesAgo(40) }), ACTOR);
+  await reconcile('cimb', { coveredThrough: new Date(), statementGrossMinor: 0 }, ACTOR);
+  assert.equal((await numbers('cimb')).reserved, 0);
+  const after = await reload(payment);
+  assert.deepEqual([after.state, after.holdsOrder], ['expired', true]);
 });
 
 test('drifted counters stop the bank check instead of being hidden', async () => {

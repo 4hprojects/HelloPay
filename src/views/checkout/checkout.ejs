@@ -11,8 +11,8 @@ const messages = {
   correction_required: ['We need a clearer proof', payment.customerMessage || 'We could not match your proof to a payment. Check the reference and upload the receipt again.'],
   verified: ['Payment verified', `We received your payment. ${project.name} can now process your order.`],
   rejected: ['We could not accept this proof', payment.customerMessage || 'It did not match a payment we received. Do not pay again. Contact support first.'],
-  expired: ['This payment session has ended', payment.qrShownAt ? 'If you already paid, send your proof below. If you have not paid, start again from the site.' : 'Nothing was paid. Start again from the site you are buying from.'],
-  cancelled: ['This payment was cancelled', payment.qrShownAt ? 'If you already paid, send your proof below. Do not pay now.' : 'Do not pay now. Start again from the site if you still want to buy.'],
+  expired: ['This payment session has ended', payment.qrShownAt ? 'If you already paid, send your proof below. If you did not pay, you can start again.' : 'Nothing was paid. Start again from the site you are buying from.'],
+  cancelled: ['This payment was cancelled', payment.qrShownAt ? 'Do not pay here now. If you already paid, send your proof below. If you still want to buy, use the link "Return to the site to pay again".' : 'Do not pay now. Start again from the site if you still want to buy.'],
   refund_pending: ['Your refund is in progress', 'We will update this page when the refund is sent.'],
   partially_refunded: ['Part of your payment was refunded', 'Contact support if you have questions about the amount.'],
   refunded: ['Your payment was refunded', 'It can take time for the money to appear in your account.'],
@@ -48,6 +48,10 @@ const messages = {
         <h2><%= messages[payment.state][0] %></h2>
         <p><%= messages[payment.state][1] %></p>
         <% if (waiting) { %><p class="muted small">You can close this page. Open the same link later to see the result.</p><% } %>
+        <% if (payment.state === 'expired' && payment.qrShownAt && !beingChecked) { %>
+          <form method="post" action="<%= base %>/restart" data-once><button class="hp-button hp-button-secondary" type="submit">I did not pay, start again</button></form>
+        <% } %>
+        <% if (payment.state === 'cancelled') { %><div><a class="hp-button hp-button-secondary" href="<%= payment.returnUrl %>" rel="noreferrer">Return to the site to pay again</a></div><% } %>
         <% if (error && !canSubmitProof) { %><%- include('../partials/form-error', { error: error.message }) %><% } %>
       </section>
     <% } %>
@@ -75,8 +79,10 @@ const messages = {
       </form>
     <% } else if (payment.state === 'awaiting_payment') { %>
       <section class="stack">
-        <div class="row between"><h2>Pay with <%= selected.displayName %></h2><a href="<%= base %>?change=1">Change method</a></div>
-        <% if (!selected.usable) { %>
+        <div class="row between"><h2>Pay with <%= selected.displayName %></h2><% if (!beingChecked) { %><a href="<%= base %>?change=1">Change method</a><% } %></div>
+        <% if (beingChecked) { %>
+        <div class="notice"><%- icon('ban') %><div><h3>Do not pay again</h3><p>A transfer for this payment is already being checked. Send your proof below.</p></div></div>
+        <% } else if (!selected.usable) { %>
         <div class="notice"><%- icon('ban') %><div><h3>Do not pay with <%= selected.displayName %> now</h3><p>This method was turned off. Choose another method. If you already paid, send your proof below.</p></div></div>
         <% } else { %>
         <div class="qr-panel">
