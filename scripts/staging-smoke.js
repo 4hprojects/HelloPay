@@ -8,6 +8,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import sharp from 'sharp';
 
+const stack = await readFile('compose.staging.yml', 'utf8');
 const folder = await mkdtemp(path.join(os.tmpdir(), 'hellopay-smoke-'));
 const envFile = path.join(folder, 'env');
 const backups = path.join(folder, 'backups');
@@ -15,6 +16,8 @@ const PROJECT = 'hellopay-smoke';
 const PORT = 4191;
 const BASE = `http://127.0.0.1:${PORT}`;
 const BUCKET = 'smoke-bucket';
+// The same pinned images as the stack itself.
+const imageOf = (name) => stack.match(new RegExp(`image: (${name}:\\S+)`))[1];
 const STORE = `${PROJECT}-s3`; // stands in for Cloudflare R2
 const PUBLIC = 'https://staging.example.test';
 const env = { ...process.env, STAGING_ENV_FILE: envFile, STAGING_PROJECT: PROJECT };
@@ -126,7 +129,7 @@ try {
   };
   // Hold the hourly copy and let a running one end, or it could copy in the middle of these steps.
   compose(['--profile', 'offsite', 'exec', '-T', 'offsite', 'sh', '-c', 'pkill -STOP -f "^sh /ops/offsite.sh schedule" && exec 8> /tmp/lock && flock 8']);
-  run('docker', ['run', '-d', '--name', STORE, '--network', `${PROJECT}_offsite`, '--entrypoint', 'sh', 'rclone/rclone:1.71.2', '-c', `mkdir -p /data/${BUCKET} && exec rclone serve s3 --addr :9000 --auth-key smoke,smoke-secret /data`]);
+  run('docker', ['run', '-d', '--name', STORE, '--network', `${PROJECT}_offsite`, '--entrypoint', 'sh', imageOf('rclone/rclone'), '-c', `mkdir -p /data/${BUCKET} && exec rclone serve s3 --addr :9000 --auth-key smoke,smoke-secret /data`]);
   const stored = () => run('docker', ['exec', STORE, 'ls', `/data/${BUCKET}`]).stdout.trim().split('\n').filter(Boolean);
   await sleep(1000);
   const refused = offsiteFails('-e', 'RCLONE_CONFIG_R2_SECRET_ACCESS_KEY=wrong');
@@ -164,6 +167,17 @@ try {
   staging('up');
   check((await status()) === state, 'after a full stop, the stack runs on the restored copy with the same payment');
 
+  // Replace the encryption key while the stack runs.
+  const needsNewKey = run('bash', ['scripts/staging.sh', 'key-new'], { allowFailure: true });
+  check(needsNewKey.status === 0 && ((await stat(envFile)).mode & 0o777) === 0o600, 'a new encryption key is written, and the secrets file stays private');
+  check(run('bash', ['scripts/staging.sh', 'rekey'], { allowFailure: true }).status !== 0, 'data is not touched while services still use the old key');
+  staging('up');
+  check(staging('rekey').endsWith('PASSED: no stored value needs an old key'), 'all data and proof images are closed with the new key');
+  await writeFile(envFile, (await readFile(envFile, 'utf8')).replace(/^STAGING_ENCRYPTION_KEYS_OLD=.*/m, 'STAGING_ENCRYPTION_KEYS_OLD='));
+  staging('up');
+  check(compose(['exec', '-T', 'web', 'node', 'scripts/check-integrity.js'], { allowFailure: true }).status === 0 && (await status()) === state, 'the stack works without the old key');
+  check(compose(['exec', '-T', 'web', 'node', 'scripts/reset-sign-in.js'], { allowFailure: true }).stderr.includes('Usage'), 'the sign-in reset script is in the image');
+
   const copiedAlone = () => compose(['--profile', 'offsite', 'logs', '--no-log-prefix', 'offsite']).stdout.includes('off-site copy finished');
   for (let tries = 0; !copiedAlone() && tries < 40; tries += 1) {
     await sleep(500);
@@ -191,7 +205,7 @@ try {
   compose(['--profile', 'offsite', 'down', '--volumes', '--timeout', '5'], { allowFailure: true });
   run('docker', ['image', 'rm', 'hellopay:smoke-older'], { allowFailure: true });
   // The backup files belong to the container user, so let a container remove them.
-  run('docker', ['run', '--rm', '--network', 'none', '-v', `${folder}:/clean`, 'redis:7-alpine', 'sh', '-c', 'rm -rf /clean/backups'], { allowFailure: true });
+  run('docker', ['run', '--rm', '--network', 'none', '-v', `${folder}:/clean`, imageOf('redis'), 'sh', '-c', 'rm -rf /clean/backups'], { allowFailure: true });
   await rm(folder, { recursive: true, force: true });
 }
 console.log(failed ? `FAILED\n${failed.message}` : 'PASSED: staging starts, takes a synthetic payment, backs up and restores');

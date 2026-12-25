@@ -16,6 +16,8 @@ Usage: bash scripts/staging.sh <command>
   admin-create <email> "<name>" <role> [project]
   admin-grant <email> <role>
   admin-reset <email>       new password and authenticator for a locked-out admin
+  key-new                   replace the encryption key; see OPERATIONS.md for all steps
+  rekey                     back up, then close all data again with the new key
   backup                    make one now
   offsite                   copy finished backups to R2 now
   offsite-fetch [file]      list the copies in R2, or download one into the backup folder
@@ -82,6 +84,30 @@ up() {
     compose --profile offsite rm --stop --force offsite > /dev/null 2>&1 || true
   fi
   compose "${profile[@]}" up -d --wait --wait-timeout 180
+}
+
+key_new() {
+  local old hash next
+  [[ -z "$(setting STAGING_ENCRYPTION_KEYS_OLD)" ]] || fail 'The last key replacement is not finished: run rekey, then empty STAGING_ENCRYPTION_KEYS_OLD'
+  old=$(setting STAGING_ENCRYPTION_KEY)
+  hash=$(setting STAGING_HASH_KEY)
+  next=$(umask 077 && mktemp "$env_file.XXXXXX")
+  # One complete new file, so that a stop in between cannot lose the old key.
+  { grep -vE '^STAGING_(ENCRYPTION_KEY|ENCRYPTION_KEYS_OLD|HASH_KEY)=' "$env_file"
+    printf 'STAGING_ENCRYPTION_KEY=%s\nSTAGING_ENCRYPTION_KEYS_OLD=%s\nSTAGING_HASH_KEY=%s\n' "$(openssl rand -base64 32)" "$old" "${hash:-$old}"; } > "$next"
+  mv "$next" "$env_file"
+  echo "New key written to $env_file. Save it away from this machine, and keep the old one: earlier backups need it."
+  echo "Next: 'up', then 'rekey'."
+}
+rekey() {
+  local service
+  # A service that still has only the old key would keep writing with it.
+  for service in web worker notifier; do
+    [[ "$(compose exec -T "$service" printenv ENCRYPTION_KEY < /dev/null)" == "$(setting STAGING_ENCRYPTION_KEY)" ]] || fail "$service does not use the new key yet. Run 'up' first"
+  done
+  compose exec -T backup bash /ops/backup.sh once
+  compose exec -T web node scripts/rekey.js --write < /dev/null
+  compose exec -T web node scripts/rekey.js < /dev/null
 }
 
 offsite() {
@@ -172,6 +198,8 @@ case "$command" in
   admin-create) compose exec web node scripts/create-admin.js "$@" ;;
   admin-grant) compose exec web node scripts/grant-role.js "$@" ;;
   admin-reset) compose exec web node scripts/reset-sign-in.js "$@" ;;
+  key-new) key_new ;;
+  rekey) rekey ;;
   backup) compose exec -T backup bash /ops/backup.sh once ;;
   offsite) offsite ;;
   offsite-fetch) offsite_fetch "$@" ;;

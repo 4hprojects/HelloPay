@@ -2,7 +2,7 @@ name: hellopay-development
 
 services:
   mongo:
-    image: mongo:7.0
+    image: mongo:7.0@sha256:1f995ad6fdb93244a1addab1b58f934a0bc2f5643c38e02f5e9d7f0c7d227a7b
     restart: unless-stopped
     command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--port", "27019"]
     # MongoDB aborts when it runs out of file handles; the Docker default of 1024 is too low.
@@ -22,7 +22,7 @@ services:
 
   # Throwaway databases for automated tests, kept in memory: fast and separate from development data.
   mongo-test:
-    image: mongo:7.0
+    image: mongo:7.0@sha256:1f995ad6fdb93244a1addab1b58f934a0bc2f5643c38e02f5e9d7f0c7d227a7b
     restart: unless-stopped
     command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--port", "27020", "--wiredTigerCacheSizeGB", "0.5"]
     ulimits:
@@ -40,7 +40,7 @@ services:
       retries: 30
 
   redis:
-    image: redis:7-alpine
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     restart: unless-stopped
     command: ["redis-server", "--maxmemory-policy", "noeviction"]
     ports:

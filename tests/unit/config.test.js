@@ -33,6 +33,19 @@ test('lists every missing secret without printing values', () => {
   });
 });
 
+test('R12: old keys need a hash key, and every key is checked', () => {
+  const key = (letter) => Buffer.alloc(32, letter).toString('base64');
+  const plain = loadConfig({ ...valid, ENCRYPTION_KEY: key('a') });
+  assert.deepEqual([plain.encryptionKeys.length, plain.hashKey.equals(plain.encryptionKeys[0])], [1, true]);
+  const replaced = { ...valid, ENCRYPTION_KEY: key('b'), ENCRYPTION_KEYS_OLD: key('a') };
+  assert.throws(() => loadConfig(replaced), /HASH_KEY is required/);
+  const loaded = loadConfig({ ...replaced, HASH_KEY: key('a') });
+  assert.deepEqual(loaded.encryptionKeys.map((item) => item.toString()), ['b'.repeat(32), 'a'.repeat(32)]);
+  assert.ok(loaded.hashKey.equals(plain.hashKey));
+  assert.throws(() => loadConfig({ ...replaced, HASH_KEY: 'c2hvcnQ=' }), /HASH_KEY must be 32 bytes/);
+  assert.throws(() => loadConfig({ ...replaced, HASH_KEY: key('a'), ENCRYPTION_KEYS_OLD: 'c2hvcnQ=' }), (error) => /ENCRYPTION_KEYS_OLD must be 32/.test(error.message) && !error.message.includes('c2hvcnQ='));
+});
+
 test('only the pretend email sender can be chosen, and the caps cannot be raised', () => {
   assert.throws(() => loadConfig({ ...valid, EMAIL_PROVIDER: 'resend' }), /real email is not released/);
   assert.throws(() => loadConfig({ ...valid, RESEND_DAILY_CAP: '101' }), /RESEND_DAILY_CAP/);

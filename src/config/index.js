@@ -64,6 +64,21 @@ export function loadConfig(source) {
     problems.push('ENCRYPTION_KEY must be 32 bytes encoded as base64');
   }
 
+  // Replacing the key: the new key goes in ENCRYPTION_KEY, and earlier ones only open what they closed.
+  const keyOf = (name, text) => {
+    const key = Buffer.from(text, 'base64');
+    if (key.length !== 32) {
+      problems.push(`${name} must be 32 bytes encoded as base64`);
+    }
+    return key;
+  };
+  const oldKeys = read('ENCRYPTION_KEYS_OLD').split(',').map((text) => text.trim()).filter(Boolean).map((text) => keyOf('Each key in ENCRYPTION_KEYS_OLD', text));
+  // Hashes find equal references. With another key, old and new hashes would silently never match again.
+  if (oldKeys.length > 0 && !read('HASH_KEY')) {
+    problems.push('HASH_KEY is required with ENCRYPTION_KEYS_OLD: set it to the first ENCRYPTION_KEY that this system used');
+  }
+  const hashKey = read('HASH_KEY') ? keyOf('HASH_KEY', read('HASH_KEY')) : encryptionKey;
+
   const mongoUri = required('MONGODB_URI');
   // Seed scripts and unfinished code run in development, so they must not reach a shared database by accident.
   if (environment === 'development' && mongoUri && !isLocalMongo(mongoUri) && read('ALLOW_REMOTE_DATABASE') !== 'true') {
@@ -95,7 +110,8 @@ export function loadConfig(source) {
     mongoUri,
     redisUrl,
     sessionSecret,
-    encryptionKey,
+    encryptionKeys: Object.freeze([encryptionKey, ...oldKeys]), // the first one encrypts
+    hashKey,
     evidenceDir: path.resolve(read('EVIDENCE_DIR') || 'var/evidence'),
     // Provisional defaults, see docs/IMPLEMENTATION_PLAN.md.
     sessionMinutes: integer('CHECKOUT_SESSION_MINUTES', 1440, 5, 43200),

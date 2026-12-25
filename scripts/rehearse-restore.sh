@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Back up a database, restore it under a temporary name, compare content hashes and indexes, and check
 # that the financial records agree and that the copy is held. Heartbeats and monitor state are left out
-# of the comparison, because running processes change them all the time.
+# of the comparison, because running processes change them all the time. At the end it also replaces the
+# encryption key of the copy, and checks that everything still opens.
 # Usage: npm run db:rehearse [-- database-name]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -31,5 +32,13 @@ node --env-file=.env scripts/check-integrity.js "$copy" "var/evidence-$copy"
 node --env-file=.env scripts/hold-restored.js "$copy"
 held=$(mongo "$copy" "print(db.system_state.countDocuments({ outboundHold: { \$ne: null } }) === 1 && db.receiving_accounts.countDocuments({ needsCheck: { \$ne: true } }) === 0)")
 [[ "$held" == true ]] || { echo "FAILED: the restored copy is not held" >&2; exit 1; }
+# Replace the encryption key on the copy only, then prove that everything opens without the old key.
+old_key="${ENCRYPTION_KEY:-$(sed -n 's/^ENCRYPTION_KEY=//p' .env | tail -1)}"
+new_key=$(openssl rand -base64 32)
+hash_key="${HASH_KEY:-$(sed -n 's/^HASH_KEY=//p' .env | tail -1)}"
+export HASH_KEY="${hash_key:-$old_key}"
+ENCRYPTION_KEYS_OLD="$old_key" ENCRYPTION_KEY="$new_key" node --env-file=.env scripts/rekey.js --write "$copy" "var/evidence-$copy"
+ENCRYPTION_KEYS_OLD='' ENCRYPTION_KEY="$new_key" node --env-file=.env scripts/rekey.js "$copy" "var/evidence-$copy"
+ENCRYPTION_KEYS_OLD='' ENCRYPTION_KEY="$new_key" node --env-file=.env scripts/check-integrity.js "$copy" "var/evidence-$copy"
 done_ok=1
 echo "PASSED in ${SECONDS}s: every collection, document hash and index matches ($file)"

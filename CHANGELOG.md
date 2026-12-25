@@ -1,5 +1,15 @@
 # Changelog
 
+## IMP-5: key replacement and supply chain — 2026-12-25
+- `ENCRYPTION_KEY` can be replaced. Old keys go in `ENCRYPTION_KEYS_OLD` and only open data. `scripts/rekey.js` closes all data and proof images again with the new key, and can be stopped and started again.
+- Hashes that find repeated references have their own key, `HASH_KEY`. It must be set before old keys are used, and it must stay the same.
+- Added `staging.sh key-new` and `staging.sh rekey`. The restore rehearsal also replaces the key of its copy.
+- Container images and CI actions are pinned to exact content, and Dependabot proposes updates every week.
+- The image uses Node 24.
+- A new weekly CI job runs the restore rehearsal and the staging smoke test. It has not run on GitHub yet.
+- Fixed: the staging image did not contain the script for `staging.sh admin-reset`.
+- Verified locally: lint clean, 263 unit and integration tests, 100 browser tests, the restore rehearsal with a key replacement, and the staging smoke test passed.
+
 ## IMP-4: faster daily work and checkout polish — 2026-12-25
 - Payments can be found by payment ID, order ID or full email address, and filtered by project and day.
 - The audit log has filters for action, person, item and day, shows names of people, and has pages.

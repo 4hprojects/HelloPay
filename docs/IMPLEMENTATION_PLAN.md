@@ -32,7 +32,7 @@ The owner approved these on 2026-12-25 after a full review. The findings R01 to 
 | IMP-2 | Staff accounts and alerts: R06 to R08 | Built and tested locally |
 | IMP-3 | Bookkeeping and project contract: R09, R10, R15 | Built and tested locally |
 | IMP-4 | Daily work and checkout: R11, R14 | Built and tested locally |
-| IMP-5 | Key replacement and supply chain: R12, R13 | Not started |
+| IMP-5 | Key replacement and supply chain: R12, R13, R18 | Built and tested locally. The new CI jobs have not run on GitHub yet |
 | IMP-6 | Scale check and close-out: R16 | Not started |
 
 ## Phase record
@@ -178,3 +178,13 @@ Decisions in IMP-4:
 - The time left on the checkout page is only a help. The server decides when a payment ends.
 
 Rollback of IMP-4: it adds four indexes, on payments and on the audit log. Earlier code ignores them.
+
+Decisions in IMP-5:
+- The format of encrypted values did not change. Decryption tries the current key first, then the old ones, and the encryption itself proves which key fits.
+- `scripts/rekey.js` is the only code that changes records in append-only collections. It changes only the encrypted fields in its list, keeps their content, and writes an audit entry. A test compares the list with the models.
+- Hashes of references use `HASH_KEY`. It starts as the first encryption key and never changes, because the original text is needed to make new hashes. If that first key leaked, somebody who also has the database could test guesses of reference numbers.
+- Encrypted backups are not changed. A backup from before a replacement needs the old key.
+- Container images and CI actions are pinned to exact content. Dependabot proposes updates every week, and a person merges them.
+- The image uses Node 24. CI still tests Node 22 and 24.
+
+Rollback of IMP-5: without a key replacement, earlier code reads everything. After one, earlier code cannot read data that still has the old key, and it makes hashes that match nothing. Do not run code from before IMP-5 after a key replacement. Restore the backup that `rekey` made, together with the old key, instead.
