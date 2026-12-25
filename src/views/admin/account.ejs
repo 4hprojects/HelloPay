@@ -1,0 +1,39 @@
+<%- include('../partials/admin-start', { title, section: '/admin/account' }) %>
+<div class="stack"><h1>My account</h1><p class="muted"><%= user.name %>, <%= user.email %></p></div>
+<%- include('../partials/form-error', { error }) %>
+<% if (mustChange) { %><div class="notice"><%- icon('info') %><div><h2>Choose your own password</h2><p>Another person has seen your first password. Replace it here before you continue.</p></div></div><% } %>
+<% if (saved) { %><div class="notice" role="status"><%- icon('check') %><div><h2>Password changed</h2><p>You are signed out on every other device.</p></div></div><% } %>
+<% if (codes) { %><section class="notice" role="status"><%- icon('info') %><div class="stack">
+  <h2>Save your new recovery codes</h2>
+  <p>Each code signs you in once if you lose your authenticator. They are not shown again. The old codes no longer work.</p>
+  <ul class="codes mono"><% for (const code of codes) { %><li><%= code %></li><% } %></ul>
+</div></section><% } %>
+<form class="stack narrow" method="post" action="/admin/account/password">
+  <h2>Change password</h2>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <div class="field"><label for="current">Current password</label><input id="current" name="current" type="password" autocomplete="current-password" required></div>
+  <div class="field"><label for="password">New password</label><input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" aria-describedby="password-help" required><p class="muted small" id="password-help">12 to 128 characters. A sentence works well.</p></div>
+  <div class="field"><label for="repeat">New password again</label><input id="repeat" name="repeat" type="password" autocomplete="new-password" maxlength="128" required></div>
+  <%- include('../partials/code-field', { prefix: 'password' }) %>
+  <div><button class="hp-button hp-button-primary" type="submit">Change password</button></div>
+</form>
+<% if (!mustChange) { %>
+<hr class="rule">
+<form class="stack narrow" method="post" action="/admin/account/recovery-codes">
+  <h2>Recovery codes</h2>
+  <p>You have <%= codes ? codes.length : user.mfa.recoveryHashes.length %> left. New codes replace all the old ones.</p>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <%- include('../partials/code-field', { prefix: 'recovery' }) %>
+  <div><button class="hp-button hp-button-secondary" type="submit">Make new codes</button></div>
+</form>
+<hr class="rule">
+<form class="stack narrow" method="post" action="/admin/account/authenticator">
+  <h2>Move to another authenticator</h2>
+  <p>If you lost the old one, use a recovery code. You are signed out everywhere and set up the new one next.</p>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <div class="field"><label for="move-current">Current password</label><input id="move-current" name="current" type="password" autocomplete="current-password" required></div>
+  <div class="field"><label for="move-code">Code from the old authenticator, or a recovery code</label><input id="move-code" name="code" autocomplete="one-time-code" maxlength="24" spellcheck="false" required></div>
+  <div><button class="hp-button hp-button-secondary" type="submit">Set up a new authenticator</button></div>
+</form>
+<% } %>
+<%- include('../partials/admin-end') %>

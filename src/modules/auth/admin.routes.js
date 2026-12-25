@@ -29,7 +29,9 @@ import { createHealthRouter, openAlerts } from '../monitoring/health.admin.js';
 import { createReportRouter } from '../reports/report.admin.js';
 import { createWebhookAdminRouter } from '../webhooks/webhook.admin.js';
 import { webhookHealth } from '../webhooks/webhook.service.js';
-import { can } from './roles.js';
+import { createAccountRouter } from './account.admin.js';
+import { can, ROLE_LABELS } from './roles.js';
+import { createStaffRouter } from './staff.admin.js';
 import { totpUri } from './totp.js';
 import { User } from './user.model.js';
 
@@ -122,7 +124,7 @@ export function createAdminRouter(limiters) {
     const updates = can(req.user, 'webhooks.manage') ? await webhookHealth() : null;
     const alerts = can(req.user, 'health.read') ? await openAlerts() : null;
     const emails = can(req.user, 'emails.manage') ? await emailHealth() : null;
-    res.render('admin/overview', { title: 'Overview', banks, waiting, updates, emails, alerts });
+    res.render('admin/overview', { title: 'Overview', banks, waiting, updates, emails, alerts, labels: ROLE_LABELS });
   });
 
   router.get('/confirm', (_req, res) => {
@@ -155,6 +157,8 @@ export function createAdminRouter(limiters) {
     res.redirect(303, '/admin/login');
   });
 
+  router.use('/account', createAccountRouter());
+  router.use('/staff', createStaffRouter());
   router.use('/projects', createProjectAdminRouter());
   router.use('/limits', createCapacityAdminRouter());
   router.use('/methods', createMethodAdminRouter());

@@ -10,7 +10,7 @@ import { AuditLog } from '../../src/modules/audit/audit.js';
 
 const context = useApp();
 const MOUNTS = {
-  'auth/admin.routes.js': '', 'projects/project.admin.js': '/projects', 'capacity/capacity.admin.js': '/limits', 'providers/method.admin.js': '/methods',
+  'auth/admin.routes.js': '', 'auth/account.admin.js': '/account', 'auth/staff.admin.js': '/staff', 'projects/project.admin.js': '/projects', 'capacity/capacity.admin.js': '/limits', 'providers/method.admin.js': '/methods',
   'payments/payment.admin.js': '/payments', 'review/review.admin.js': '/payments', 'webhooks/webhook.admin.js': '/updates', 'email/email.admin.js': '/emails',
   'reports/report.admin.js': '/reports', 'monitoring/health.admin.js': '/health',
 };
@@ -63,7 +63,7 @@ test('support sees masked payments of its own project and nothing else', async (
   const other = await makeCheckout(context.app);
   const { agent } = await signIn(context.app, await makeUser('support', own.project._id));
   const _csrf = await csrfFrom(agent, '/admin/confirm');
-  const allowed = ['get /', 'get /confirm', 'post /confirm', 'post /logout', 'get /payments', 'get /payments/:id'];
+  const allowed = ['get /', 'get /confirm', 'post /confirm', 'post /logout', 'get /account', 'post /account/password', 'post /account/recovery-codes', 'post /account/authenticator', 'get /payments', 'get /payments/:id'];
   const denied = [];
   for (const route of (await adminRoutes(own.payment.publicId)).filter((item) => !item.open && !allowed.includes(item.name))) {
     const response = route.method === 'get' ? await agent.get(route.url) : await agent[route.method](route.url).type('form').send({ _csrf });

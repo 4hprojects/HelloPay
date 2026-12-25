@@ -75,9 +75,10 @@ const test = base.extend({
       delete copy._id;
       const failed = await EmailMessage.create({ ...copy, eventId: 'fictional', state: 'failed', errorCode: 'OUTCOME_UNKNOWN' });
       await runMonitor(new Date(), { force: true });
+      const person = await makeUser('support', reviewed.project._id);
       const context = await browser.newContext({ baseURL: server.url });
       await signIn(await context.newPage(), ['super_admin', 'finance_admin', 'payment_admin']);
-      await use({ context, paths: { email: `/admin/emails/${failed._id}`, 'email-preview': `/admin/emails/${sent._id}/preview`, project: `/admin/projects/${reviewed.project._id}`, payment: `/admin/payments/${reviewed.payment.publicId}`, verified: `/admin/payments/${settled.payment.publicId}`, remove: `/admin/limits/maribank/transactions/${credits[0]._id}/remove` } });
+      await use({ context, paths: { person: `/admin/staff/${person._id}`, email: `/admin/emails/${failed._id}`, 'email-preview': `/admin/emails/${sent._id}/preview`, project: `/admin/projects/${reviewed.project._id}`, payment: `/admin/payments/${reviewed.payment.publicId}`, verified: `/admin/payments/${settled.payment.publicId}`, remove: `/admin/limits/maribank/transactions/${credits[0]._id}/remove` } });
       await context.close();
     },
     // Setup reads two receipts and signs in, so it gets its own limit; each page check keeps 30 seconds.
@@ -85,7 +86,7 @@ const test = base.extend({
   ],
 });
 
-const PATHS = ['/admin', '/admin/payments', 'payment', 'verified', 'remove', '/admin/review', '/admin/limits', '/admin/limits/maribank', '/admin/methods', '/admin/methods/cimb', '/admin/projects', '/admin/projects/new', 'project', '/admin/updates', '/admin/emails', 'email', 'email-preview', '/admin/reports', '/admin/health', '/admin/audit', '/admin/confirm'];
+const PATHS = ['/admin', '/admin/payments', 'payment', 'verified', 'remove', '/admin/review', '/admin/limits', '/admin/limits/maribank', '/admin/methods', '/admin/methods/cimb', '/admin/projects', '/admin/projects/new', 'project', '/admin/updates', '/admin/emails', 'email', 'email-preview', '/admin/reports', '/admin/health', '/admin/staff', 'person', '/admin/account', '/admin/audit', '/admin/confirm'];
 for (const width of [320, 768, 1440]) {
   for (const path of PATHS) {
     test(`admin page ${path} at ${width}px`, async ({ admin }) => {
@@ -109,8 +110,8 @@ for (const width of [320, 768, 1440]) {
       }
       await expectNoOverflow(page);
       await expectAccessible(page);
-      if (process.env.CAPTURE && width === 1440 && ['/admin/payments', '/admin/methods', '/admin/limits/maribank', 'project', 'payment', 'verified', '/admin/review', '/admin/updates', '/admin/emails', 'email-preview', '/admin/reports', '/admin/health'].includes(path)) {
-        await page.screenshot({ path: `docs/screenshots/admin-${path.split('/').at(-1)}.png`, fullPage: true });
+      if (process.env.CAPTURE && width === 1440 && ['/admin/payments', '/admin/methods', '/admin/limits/maribank', 'project', 'payment', 'verified', '/admin/review', '/admin/updates', '/admin/emails', 'email-preview', '/admin/reports', '/admin/health', '/admin/staff', 'person', '/admin/account'].includes(path)) {
+        await page.screenshot({ path: `docs/screenshots/admin-${path === 'person' ? 'staff-person' : path.split('/').at(-1)}.png`, fullPage: true });
       }
       await page.close();
     });

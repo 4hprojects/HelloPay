@@ -95,9 +95,9 @@ Method: the server code, views, browser scripts, staging files, main documents a
 | R03 | High | Choosing a method after a credit was matched reserved room again | Money counted twice, and a second QR shown | `capacity.service.js`, `reserve` | IMP-1 | Reproduced, fixed |
 | R04 | High | A record check that breaks stopped every alert | Monitoring goes blind without a sign | `monitor.service.js` | IMP-1 | Reproduced, fixed |
 | R05 | High | After expiry the order stayed blocked until the next bank check, although the page said to start again | Customers cannot pay for up to a day | `checkout.ejs`, `cancelPayment` | IMP-1 | Reproduced, fixed |
-| R06 | High | Staff access cannot be removed, and passwords and authenticators cannot be replaced | A former or compromised account stays active | `auth.service.js` | IMP-2 | Open |
-| R07 | Medium | Project keys end after 90 days without a warning | A project's checkout stops | `project.service.js`, `checks.js` | IMP-2 | Open |
-| R08 | Medium | Ten warning emails use up the day's alert allowance | A critical alert is not emailed | `queueAlertEmail` | IMP-2 | Open |
+| R06 | High | Staff access cannot be removed, and passwords and authenticators cannot be replaced | A former or compromised account stays active | `auth.service.js` | IMP-2 | Fixed |
+| R07 | Medium | Project keys end after 90 days without a warning | A project's checkout stops | `project.service.js`, `checks.js` | IMP-2 | Fixed |
+| R08 | Medium | Ten warning emails use up the day's alert allowance | A critical alert is not emailed | `queueAlertEmail` | IMP-2 | Fixed |
 | R09 | Medium | A credit added to a checked earlier month is not compared again, and there is no fixed month-end copy | Old reports change silently | `recordTransaction` | IMP-3 | Open |
 | R10 | Medium | Projects do not learn the amount of a partial refund | Wrong sales totals in the project | `webhooks/outbox.js` | IMP-3 | Open |
 | R11 | Medium | Payments cannot be searched, and the audit log shows only 100 entries | Slow support, history out of reach | `payment.admin.js` | IMP-4 | Open |

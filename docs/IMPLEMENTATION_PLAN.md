@@ -29,7 +29,7 @@ The owner approved these on 2026-12-25 after a full review. The findings R01 to 
 | Phase | Scope | Status |
 |---|---|---|
 | IMP-1 | Safety and money correctness: R01 to R05, R17 | Built and tested locally |
-| IMP-2 | Staff accounts and alerts: R06 to R08 | Not started |
+| IMP-2 | Staff accounts and alerts: R06 to R08 | Built and tested locally |
 | IMP-3 | Bookkeeping and project contract: R09, R10, R15 | Not started |
 | IMP-4 | Daily work and checkout: R11, R14 | Not started |
 | IMP-5 | Key replacement and supply chain: R12, R13 | Not started |
@@ -89,7 +89,7 @@ Decisions made while building:
 - All emails have the same priority and go out oldest first. The optional "proof received" email is not built, because it would use up the quota.
 - Super Admin and Payment Admin may see emails and send a failed one again. The customer's private link is hidden from them.
 - The checks run in the web server and the notification worker under one shared lease, so each can report that the other stopped.
-- Staff get an email only when a problem starts or gets worse, at most 10 a day. The rest of the quota is for customers.
+- Staff get an email only when a problem starts or gets worse, at most 10 a day, and 5 more for critical ones. The rest of the quota is for customers.
 - A restored copy is on hold: it sends nothing and every bank is closed, until a Super Admin says what was checked and enters a new code.
 - Sales are reported under the bank that received the money, not the one the customer first chose.
 - Restore scripts always use the local container. `db:check` only reads and creates nothing.
@@ -155,3 +155,11 @@ Known issues in HP-04:
 Rollback: these phases have no deployed data. HP-12 adds a `kind` field to refunds; code from before HP-12 would show a reversal as a refund. For HP-11, turn off `HELLOPAY_SHOP_ENABLED` in HelloRun and keep its tables. Return to an earlier commit and use a new database. The only migration is in HP-07: startup replaces one index on bank_reconciliations, and can run again safely. HP-04 only adds collections: receiving_accounts, bank_usage_periods, checkout reservations, bank transactions and bank reconciliations. HP-05 adds ocr_jobs and ocr_results. HP-06 adds proof_checks, filled for older proofs when the worker starts. HP-07 adds transaction_allocations and refunds. HP-10 adds worker_heartbeats, system_state, alerts and operation_records. Code from before HP-10 ignores the hold on a restored copy, so do not run it there. HP-09 adds email_outbox, email_usage, email_events and mock_provider_emails; earlier code ignores them and sends no email. HP-08 adds webhook_deliveries and a webhook field on projects; code from before HP-08 ignores both and sends no updates. Code from before HP-07 would count removed bank entries again, so do not go back once an entry was removed. Code from before HP-05 cannot open encrypted proof images, so keep HP-05 or later once new proofs exist.
 
 Rollback of IMP-1: no migration. Earlier code can read all its data. It shows a record check that broke as "records do not agree", and it cannot cancel expired payments.
+
+Decisions in IMP-2:
+- A reset changes the password and the authenticator together. With only one of them, somebody who knows the old password could set up the authenticator.
+- Nobody can turn off or reset their own account on the Staff page. My account asks for the current password as well.
+- A Super Admin who never signed in does not count as a way back in.
+- Accounts are never deleted, because the audit log names them.
+
+Rollback of IMP-2: it adds the field `mustChangePassword` to users. Earlier code ignores it, so a person could then keep a first password that another person has seen.

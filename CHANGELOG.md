@@ -1,5 +1,15 @@
 # Changelog
 
+## IMP-2: staff accounts and alerts — 2026-12-25
+- New Staff page for Super Admins: add a person, add or remove roles, turn an account off or on, sign it out everywhere, or reset its sign-in. Each change needs a reason and a new code, and is audited.
+- The last Super Admin who can sign in cannot be removed, also when two people try at the same moment.
+- New My account page for everybody: change the password, make new recovery codes, or move to another authenticator.
+- People added on the Staff page, and people whose sign-in was reset, must choose their own password first.
+- Added `npm run admin:reset` and `staging.sh admin-reset` for a Super Admin who is locked out.
+- System health warns 14 days before a project key in use expires, and is critical from 3 days before. The project page marks expired keys.
+- Critical alerts have 5 emails a day of their own, so warnings cannot use them up.
+- Verified locally: lint clean, 241 unit and integration tests and 90 browser tests passed.
+
 ## IMP-1: safety and money correctness — 2026-12-25
 - Development refuses to start with a database on another machine, unless `ALLOW_REMOTE_DATABASE=true`. If `.env` sets `MONGODB_URI` twice, remove the wrong line.
 - Fixed: after a customer switched bank and the first bank received the money, the second bank kept its room forever. Its next matching check now releases it, also for older payments.

@@ -14,6 +14,7 @@ import { EmailMessage } from './email.model.js';
 const TEMPLATE = fileURLToPath(new URL('../../views/email/payment.ejs', import.meta.url));
 const ALERT_TEMPLATE = fileURLToPath(new URL('../../views/email/alert.ejs', import.meta.url));
 export const ALERTS_PER_DAY = 10; // customers need the rest of the daily quota
+export const CRITICAL_ALERTS_PER_DAY = 5; // on top, so that warnings cannot silence a critical alert
 const TEMPLATE_VERSION = 1;
 const SEAL = 'email.content';
 
@@ -116,7 +117,8 @@ export const openEmail = (email) => JSON.parse(decrypt(email.contentSealed, SEAL
 export async function queueAlertEmail(alerts, now, session) {
   const admins = await User.find({ environment: config.environment, disabledAt: null, 'mfa.enabledAt': { $ne: null }, 'roles.role': 'super_admin' }).select('email').session(session).lean();
   const recent = await EmailMessage.countDocuments({ environment: config.environment, purpose: 'alert', createdAt: { $gt: new Date(now - 86_400_000) } }).session(session);
-  if (admins.length === 0 || recent + admins.length > ALERTS_PER_DAY) {
+  const allowed = ALERTS_PER_DAY + (alerts.some((alert) => alert.severity === 'critical') ? CRITICAL_ALERTS_PER_DAY : 0);
+  if (admins.length === 0 || recent + admins.length > allowed) {
     logger.warn('alert not emailed', { reason: admins.length === 0 ? 'NO_ADMIN' : 'DAILY_ALERT_LIMIT', alerts: alerts.map((alert) => alert.key) });
     return;
   }

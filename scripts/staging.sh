@@ -15,6 +15,7 @@ Usage: bash scripts/staging.sh <command>
   status | logs [service]
   admin-create <email> "<name>" <role> [project]
   admin-grant <email> <role>
+  admin-reset <email>       new password and authenticator for a locked-out admin
   backup                    make one now
   offsite                   copy finished backups to R2 now
   offsite-fetch [file]      list the copies in R2, or download one into the backup folder
@@ -170,6 +171,7 @@ case "$command" in
   logs) compose --profile offsite logs --tail 200 "$@" ;;
   admin-create) compose exec web node scripts/create-admin.js "$@" ;;
   admin-grant) compose exec web node scripts/grant-role.js "$@" ;;
+  admin-reset) compose exec web node scripts/reset-sign-in.js "$@" ;;
   backup) compose exec -T backup bash /ops/backup.sh once ;;
   offsite) offsite ;;
   offsite-fetch) offsite_fetch "$@" ;;

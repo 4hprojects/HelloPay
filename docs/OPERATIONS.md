@@ -13,7 +13,7 @@ How to run HelloPay day to day, and what to do when something breaks. Commands h
 1. On the first day, check each bank up to 11:59 PM on the last day of the old month. Then check the new month.
 2. Open **Reports** for the old month. Compare the money in and out with each bank statement.
 3. Download the payments, refunds and bank files and keep them with your accounting records.
-4. Run `npm run db:rehearse`, and look at who has an admin account.
+4. Run `npm run db:rehearse`, and look at who has an admin account on the Staff page. Turn off accounts that nobody needs.
 
 Reports read the live records. If a wrong bank entry is removed later, an old month changes too. The downloaded files are the only fixed copy: a locked month-end snapshot is not built.
 

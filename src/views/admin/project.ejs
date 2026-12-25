@@ -24,7 +24,7 @@
     <table>
       <thead><tr><th scope="col">Name</th><th scope="col">Starts with</th><th scope="col">Allows</th><th scope="col">Expires</th><th scope="col">Last used</th><th scope="col">Action</th></tr></thead>
       <tbody><% for (const key of credentials) { %>
-        <tr><td><%= key.label %></td><td class="mono">hp_test_<%= key.prefix.slice(0, 6) %></td><td><%= key.scopes.map((scope) => scope.split(':')[1]).join(', ') %></td><td><%= formatDate(key.expiresAt) %></td><td><%= key.lastUsedAt ? formatDate(key.lastUsedAt) : 'Never' %></td>
+        <tr><td><%= key.label %></td><td class="mono">hp_test_<%= key.prefix.slice(0, 6) %></td><td><%= key.scopes.map((scope) => scope.split(':')[1]).join(', ') %></td><td><% if (!key.revokedAt && key.expiresAt <= new Date()) { %><span class="status tone-error"><%- icon('triangle-alert') %>Expired</span><br><% } %><%= formatDate(key.expiresAt) %></td><td><%= key.lastUsedAt ? formatDate(key.lastUsedAt) : 'Never' %></td>
         <td><% if (key.revokedAt) { %>Revoked<% } else { %><form method="post" action="/admin/projects/<%= project._id %>/keys/<%= key._id %>/revoke"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="hp-button hp-button-danger" type="submit">Revoke <span class="visually-hidden"><%= key.label %></span></button></form><% } %></td></tr>
       <% } %></tbody>
     </table><% } %>

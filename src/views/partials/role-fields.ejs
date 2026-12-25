@@ -1,0 +1,8 @@
+<div class="field"><label for="<%= prefix %>-role">Role</label><select id="<%= prefix %>-role" name="role" required>
+  <option value="">Choose a role</option>
+  <% for (const [value, label] of Object.entries(labels)) { %><option value="<%= value %>" <%= values.role === value ? 'selected' : '' %>><%= label %></option><% } %>
+</select></div>
+<div class="field"><label for="<%= prefix %>-project">Project</label><select id="<%= prefix %>-project" name="projectId" aria-describedby="<%= prefix %>-project-help">
+  <option value="">None</option>
+  <% for (const project of projects) { %><option value="<%= project._id %>" <%= values.projectId === String(project._id) ? 'selected' : '' %>><%= project.name %></option><% } %>
+</select><p class="muted small" id="<%= prefix %>-project-help">Only for <%= scoped.map((role) => labels[role]).join(' and ') %>.</p></div>

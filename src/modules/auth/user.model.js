@@ -35,6 +35,7 @@ const schema = new mongoose.Schema(
     failedAttempts: { type: Number, default: 0 },
     lockedUntil: { type: Date, default: null },
     disabledAt: { type: Date, default: null },
+    mustChangePassword: { type: Boolean, default: false }, // another person has seen the password
     sessionVersion: { type: Number, default: 1 }, // increase to sign out everywhere
   },
   { collection: 'users', timestamps: true, optimisticConcurrency: true },

@@ -31,8 +31,9 @@
   <h2>Your access</h2>
   <dl class="facts">
     <div><dt>Signed in as</dt><dd><%= user.email %></dd></div>
-    <div><dt>Roles</dt><dd><%= user.roles.map((grant) => ({ super_admin: 'Super Admin', payment_admin: 'Payment Admin', finance_admin: 'Finance Admin', project_admin: 'Project Admin', support: 'Support' })[grant.role]).join(', ') || 'None' %></dd></div>
+    <div><dt>Roles</dt><dd><%= user.roles.map((grant) => labels[grant.role]).join(', ') || 'None' %></dd></div>
     <div><dt>Recovery codes left</dt><dd><%= user.mfa.recoveryHashes.length %></dd></div>
   </dl>
+  <p><a href="/admin/account">Change your password, codes or authenticator</a></p>
 </section>
 <%- include('../partials/admin-end') %>
