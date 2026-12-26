@@ -2,7 +2,7 @@ import express from 'express';
 import { config } from '../../config/index.js';
 import { AppError } from '../../lib/errors.js';
 import { requirePermission, requireRecentAuthFor } from '../../middleware/auth.js';
-import { confirmCode } from '../auth/auth.service.js';
+import { codeCheck } from '../auth/auth.service.js';
 import { actorOf } from '../projects/project.admin.js';
 import { BEAT_LIMIT_MS } from './checks.js';
 import { releaseHold } from './hold.js';
@@ -53,7 +53,7 @@ export function createHealthRouter() {
 
   router.post('/release', requirePermission('health.manage'), requireRecentAuthFor(() => '/admin/health'), async (req, res) => {
     try {
-      await releaseHold({ reason: req.body.reason, codeConfirmed: await confirmCode(req) }, actorOf(req));
+      await releaseHold({ reason: req.body.reason, codeConfirmed: codeCheck(req) }, actorOf(req));
     } catch (error) {
       if (!(error instanceof AppError)) {
         throw error;

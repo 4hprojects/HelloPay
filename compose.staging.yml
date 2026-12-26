@@ -30,6 +30,8 @@ x-app: &app
     REDIS_URL: redis://redis:6379
     SESSION_SECRET: ${STAGING_SESSION_SECRET:?}
     ENCRYPTION_KEY: ${STAGING_ENCRYPTION_KEY:?}
+    ENCRYPTION_KEYS_OLD: ${STAGING_ENCRYPTION_KEYS_OLD:-}
+    HASH_KEY: ${STAGING_HASH_KEY:-}
     EVIDENCE_DIR: /data/evidence/${STAGING_DATABASE:?}
     PAYMENT_LIVE_ENABLED: "false"
     EMAIL_PROVIDER: mock
@@ -65,7 +67,7 @@ services:
     networks: [data, edge]
 
   mongo:
-    image: mongo:7.0
+    image: mongo:7.0@sha256:1f995ad6fdb93244a1addab1b58f934a0bc2f5643c38e02f5e9d7f0c7d227a7b
     restart: unless-stopped
     entrypoint: ["bash", "/ops/mongo-start.sh"]
     command: ["mongod", "--quiet", "--replSet", "rs0", "--bind_ip_all", "--keyFile", "/run/hellopay/mongo-key", "--wiredTigerCacheSizeGB", "0.25"]
@@ -99,7 +101,7 @@ services:
 
   # Holds only request counters, so nothing is lost when it restarts.
   redis:
-    image: redis:7-alpine
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     restart: unless-stopped
     command: ["redis-server", "--save", "", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
     mem_limit: 128m
@@ -114,7 +116,7 @@ services:
       retries: 12
 
   backup:
-    image: mongo:7.0
+    image: mongo:7.0@sha256:1f995ad6fdb93244a1addab1b58f934a0bc2f5643c38e02f5e9d7f0c7d227a7b
     init: true
     restart: unless-stopped
     entrypoint: ["bash", "/ops/backup.sh"]
@@ -145,7 +147,7 @@ services:
   # Copies the encrypted backups to Cloudflare R2. staging.sh starts it only when the R2 settings exist.
   # It has internet access, so it gets no database, no proof images and no key that opens a backup.
   offsite:
-    image: rclone/rclone:1.71.2
+    image: rclone/rclone:1.71.2@sha256:3103526c506266a9ecdf064efe99bf3677d92ef6407af124d8c56b4f49cbaa51
     profiles: [offsite]
     init: true
     restart: unless-stopped

@@ -291,8 +291,7 @@ test('admin pages: queue, approval, refund and removal with real codes', async (
   assert.equal((await postForm(agent, page, `${page}/approve`, await fields({ code: '000000' }))).status, 422);
   const code = await freshCode();
   assert.equal((await postForm(agent, page, `${page}/approve`, await fields({ code, credit: { $ne: null } }))).status, 422);
-  assert.equal((await postForm(agent, page, `${page}/approve`, await fields({ code }))).status, 422, 'a used code is refused');
-  assert.equal((await postForm(agent, page, `${page}/approve`, await fields({ code: await freshCode() }))).status, 303);
+  assert.equal((await postForm(agent, page, `${page}/approve`, await fields({ code }))).status, 303, 'a form that failed for another reason did not use up the code');
   assert.equal((await reload(item)).state, 'verified');
 
   // Payment Admins decide; only Finance Admins refund or remove entries.

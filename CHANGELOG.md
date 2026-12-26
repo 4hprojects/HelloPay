@@ -1,5 +1,57 @@
 # Changelog
 
+## IMP-6: scale check and close-out — 2026-12-25
+- Added `npm run test:scale`: it times reports, lists and the financial record check with about five years of records.
+- Fixed: the record check could stop the web server from answering for over a second with that much data.
+- Lists of projects in the admin pages now show only the current environment.
+- Documents were brought up to date, with a new list of what live use still needs in RELEASE_REVIEW.md.
+- Verified locally: lint clean, 0 known vulnerabilities, 263 unit and integration tests on Node 22 and Node 24, 100 browser tests, the load and scale tests, the record check and the staging smoke test passed.
+
+## IMP-5: key replacement and supply chain — 2026-12-25
+- `ENCRYPTION_KEY` can be replaced. Old keys go in `ENCRYPTION_KEYS_OLD` and only open data. `scripts/rekey.js` closes all data and proof images again with the new key, and can be stopped and started again.
+- Hashes that find repeated references have their own key, `HASH_KEY`. It must be set before old keys are used, and it must stay the same.
+- Added `staging.sh key-new` and `staging.sh rekey`. The restore rehearsal also replaces the key of its copy.
+- Container images and CI actions are pinned to exact content, and Dependabot proposes updates every week.
+- The image uses Node 24.
+- A new weekly CI job runs the restore rehearsal and the staging smoke test. It has not run on GitHub yet.
+- Fixed: the staging image did not contain the script for `staging.sh admin-reset`.
+- Verified locally: lint clean, 263 unit and integration tests, 100 browser tests, the restore rehearsal with a key replacement, and the staging smoke test passed.
+
+## IMP-4: faster daily work and checkout polish — 2026-12-25
+- Payments can be found by payment ID, order ID or full email address, and filtered by project and day.
+- The audit log has filters for action, person, item and day, shows names of people, and has pages.
+- The bank page starts with the daily tasks. Limit, buffer and pause moved to their own page.
+- "Money to explain" suggests unpaid payments of the same amount, with the reference that the customer typed. Nothing is matched without a person.
+- An authenticator code is no longer used up when a form fails for another reason.
+- The checkout shows how much time is left, and the file chooser is easier to see.
+- Verified locally: lint clean, 256 unit and integration tests and 100 browser tests passed.
+
+## IMP-3: bookkeeping and project contract — 2026-12-25
+- New Month end page under Reports: close a finished month after its bank checks, and keep a fixed copy of its totals. Later changes show, and the month can be closed again with a reason.
+- A credit typed in for a time that was already checked now closes that bank until its total is checked again.
+- Status answers and project updates have a new field, `refundedMinor`: the money that already went back to the customer.
+- A payment is refused with `CURRENCY_NOT_AVAILABLE` when the project has no payment method for its currency. Before, the customer got a checkout that nobody could pay.
+- Verified locally: lint clean, 249 unit and integration tests, 96 browser tests and the restore rehearsal passed.
+
+## IMP-2: staff accounts and alerts — 2026-12-25
+- New Staff page for Super Admins: add a person, add or remove roles, turn an account off or on, sign it out everywhere, or reset its sign-in. Each change needs a reason and a new code, and is audited.
+- The last Super Admin who can sign in cannot be removed, also when two people try at the same moment.
+- New My account page for everybody: change the password, make new recovery codes, or move to another authenticator.
+- People added on the Staff page, and people whose sign-in was reset, must choose their own password first.
+- Added `npm run admin:reset` and `staging.sh admin-reset` for a Super Admin who is locked out.
+- System health warns 14 days before a project key in use expires, and is critical from 3 days before. The project page marks expired keys.
+- Critical alerts have 5 emails a day of their own, so warnings cannot use them up.
+- Verified locally: lint clean, 241 unit and integration tests and 90 browser tests passed.
+
+## IMP-1: safety and money correctness — 2026-12-25
+- Development refuses to start with a database on another machine, unless `ALLOW_REMOTE_DATABASE=true`. If `.env` sets `MONGODB_URI` twice, remove the wrong line.
+- Fixed: after a customer switched bank and the first bank received the money, the second bank kept its room forever. Its next matching check now releases it, also for older payments.
+- Fixed: choosing a method after a transfer was matched counted the money twice. The page now hides the QR and says not to pay again.
+- Fixed: a bank check could free an order whose money was already matched at another bank.
+- Fixed: a financial record check that broke stopped all alerts. It is now an alert itself and is tried again every 30 minutes.
+- Customers who did not pay in time can press "I did not pay, start again". Projects can also cancel an expired payment. Bank room stays counted until the next bank check.
+- Verified locally: lint clean, 231 unit and integration tests, 81 browser tests, the load test, the restore rehearsal and the financial record check passed.
+
 ## Off-site backups and test fix — 2026-12-24
 - Staging can copy its encrypted backups to a private Cloudflare R2 bucket. The copies are compared after sending, and removing a file on the server does not remove its copy. It is off until the four `STAGING_R2_` settings are filled in.
 - Added `staging.sh offsite` and `staging.sh offsite-fetch`. System health warns when a copy fails or is over 26 hours old.

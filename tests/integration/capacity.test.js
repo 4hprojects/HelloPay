@@ -11,6 +11,7 @@ import { nextPeriodStart, parseManilaTime, periodKeyOf, periodStart } from '../.
 import { selectMethod } from '../../src/modules/checkout/checkout.service.js';
 import { Payment } from '../../src/modules/payments/payment.model.js';
 import { PaymentMethod } from '../../src/modules/providers/method.model.js';
+import { approvePayment } from '../../src/modules/review/review.service.js';
 
 const context = useApp();
 const ACTOR = { actorType: 'user', actorId: 'finance-test' };
@@ -290,6 +291,92 @@ test('T17: a new month carries open amounts, stays closed until checked, and lat
   assert.equal((await capacityOf('maribank', { now: january })).accepts, true);
 });
 
+/** The customer sees both banks, sends proof for CIMB, but the money arrived at MariBank. */
+async function paidAtFirstBank() {
+  const { payment, path } = await open();
+  await choose(payment, 'maribank');
+  await choose(payment, 'cimb');
+  assert.equal((await sendProof(path)).status, 201);
+  await age(payment);
+  await Payment.collection.updateOne({ _id: payment._id }, { $set: { state: 'pending_manual_verification' } });
+  const money = await recordTransaction('maribank', credit(109_900, { classification: 'unknown', receiptAt: minutesAgo(40) }), ACTOR);
+  const { version } = await reload(payment);
+  await approvePayment({ paymentId: payment._id, version, creditId: money._id, reason: 'Paid at the first bank', codeConfirmed: true }, ACTOR);
+  return payment;
+}
+
+test('R02: room at a second bank is released once the payment is verified through the first', async () => {
+  const payment = await paidAtFirstBank();
+  assert.equal((await reload(payment)).state, 'verified');
+  assert.equal((await numbers('cimb')).pending, 109_900, 'approval alone frees nothing');
+  const record = await reconcile('cimb', { coveredThrough: new Date(), statementGrossMinor: 0 }, ACTOR);
+  assert.deepEqual([record.releasedCount, record.releasedMinor], [1, 109_900]);
+  assert.deepEqual(await numbers('cimb'), { gross: 0, pending: 0, reserved: 0, available: LIMIT });
+  assert.equal((await numbers('maribank')).gross, 109_900);
+  assert.equal((await reload(payment)).holdsOrder, true, 'a paid order stays paid');
+});
+
+test('R02: an unexplained equal credit at the second bank keeps the room, because the customer may have paid twice', async () => {
+  await paidAtFirstBank();
+  await recordTransaction('cimb', credit(109_900, { classification: 'unknown', receiptAt: minutesAgo(20) }), ACTOR);
+  await reconcile('cimb', { coveredThrough: new Date(), statementGrossMinor: 109_900 }, ACTOR);
+  assert.equal((await numbers('cimb')).pending, 109_900);
+});
+
+test('R03: once money is matched, choosing a method again adds no room and shows no other QR', async () => {
+  const { payment, path } = await open();
+  await choose(payment, 'maribank');
+  await recordTransaction('maribank', credit(109_900, { classification: 'checkout', paymentId: payment.publicId }), ACTOR);
+  for (const provider of ['maribank', 'cimb']) {
+    await assert.rejects(choose(payment, provider), { code: 'MONEY_BEING_CHECKED' });
+  }
+  assert.deepEqual(await numbers('maribank'), { gross: 109_900, pending: 0, reserved: 0, available: LIMIT - 109_900 });
+  assert.equal((await numbers('cimb')).reserved, 0);
+  const page = (await http().get(`${path}?change=1`)).text;
+  assert.match(page, /Do not pay again/);
+  assert.doesNotMatch(page, /qr\.png|name="method"/);
+  assert.equal((await http().get(`${path}/qr.png`)).status, 404);
+  assert.equal((await sendProof(path)).status, 201, 'proof is still welcome');
+});
+
+test('a bank check never frees an order whose money is matched at another bank', async () => {
+  const { payment } = await open();
+  await choose(payment, 'maribank');
+  await choose(payment, 'cimb');
+  await age(payment);
+  await recordTransaction('maribank', credit(109_900, { classification: 'checkout', paymentId: payment.publicId, receiptAt: minutesAgo(40) }), ACTOR);
+  await reconcile('cimb', { coveredThrough: new Date(), statementGrossMinor: 0 }, ACTOR);
+  assert.equal((await numbers('cimb')).reserved, 0);
+  const after = await reload(payment);
+  assert.deepEqual([after.state, after.holdsOrder], ['expired', true]);
+});
+
+test('R09: a credit added inside a checked time closes the bank until its total agrees again', async () => {
+  await recordTransaction('maribank', credit(300_000), ACTOR);
+  await reconcile('maribank', { coveredThrough: new Date(), statementGrossMinor: 300_000 }, ACTOR);
+  await recordTransaction('maribank', credit(50_000, { direction: 'out', receiptAt: minutesAgo(10) }), ACTOR);
+  assert.equal((await capacityOf('maribank')).fresh, true, 'money out is not part of the check');
+  await recordTransaction('maribank', credit(200_000, { receiptAt: minutesAgo(10) }), ACTOR);
+  assert.equal((await capacityOf('maribank')).fresh, false);
+  await assert.rejects(reconcile('maribank', { coveredThrough: new Date(), statementGrossMinor: 300_000 }, ACTOR), { code: 'TOTAL_MISMATCH' });
+  await reconcile('maribank', { coveredThrough: new Date(), statementGrossMinor: 500_000 }, ACTOR);
+  assert.equal((await capacityOf('maribank')).fresh, true);
+});
+
+test('R09: a credit and a bank check at the same moment never leave an unchecked credit in a checked time', async () => {
+  for (let round = 0; round < 5; round += 1) {
+    const before = (await numbers()).gross;
+    const [check] = await Promise.allSettled([
+      reconcile('maribank', { coveredThrough: new Date(), statementGrossMinor: before }, ACTOR),
+      recordTransaction('maribank', credit(1_000, { receiptAt: minutesAgo(1) }), ACTOR),
+    ]);
+    assert.equal((await numbers()).gross, before + 1_000);
+    const { account } = await capacityOf('maribank');
+    assert.ok(account.needsCheck || (check.status === 'rejected' && check.reason.code === 'TOTAL_MISMATCH'), 'the check never covers a credit that it did not see');
+    await reconcile('maribank', { coveredThrough: new Date(), statementGrossMinor: before + 1_000 }, ACTOR);
+  }
+});
+
 test('drifted counters stop the bank check instead of being hidden', async () => {
   const { account, period } = await capacityOf('cimb');
   await BankUsagePeriod.updateOne({ _id: period._id }, { $inc: { reservedMinor: 5 } });
@@ -328,7 +415,7 @@ test('admin: finance records and checks, others cannot, and problems show on the
   assert.equal((await postForm(agent, page, `${page}/checks`, { coveredThrough: time(new Date()), total: '1500' })).status, 303);
   assert.equal((await capacityOf('cimb')).accepts, true);
   const { version } = await ensureAccount('cimb');
-  const paused = await postForm(agent, page, `${page}/settings`, { version, cap: '200,000.00', buffer: '10000', staleHours: '12', paused: 'on', reason: 'Bank asked us to stop' });
+  const paused = await postForm(agent, `${page}/settings`, `${page}/settings`, { version, cap: '200,000.00', buffer: '10000', staleHours: '12', paused: 'on', reason: 'Bank asked us to stop' });
   assert.equal(paused.status, 303);
   assert.equal((await AuditLog.findOne({ action: 'capacity.settings', actorId: String(owner._id) })).after.capMinor, 20_000_000);
   assert.equal((await agent.get('/admin/limits/paypal')).status, 404);

@@ -5,6 +5,9 @@ import { test } from 'node:test';
 import request from 'supertest';
 import { AuditLog } from '../../src/modules/audit/audit.js';
 import { withTransaction } from '../../src/lib/database.js';
+import { CheckoutReservation } from '../../src/modules/capacity/capacity.model.js';
+import { recordTransaction } from '../../src/modules/capacity/capacity.service.js';
+import { selectMethod } from '../../src/modules/checkout/checkout.service.js';
 import { Payment, PaymentEvent } from '../../src/modules/payments/payment.model.js';
 import { transition } from '../../src/modules/payments/payment.service.js';
 import { ApiCredential, Project } from '../../src/modules/projects/project.model.js';
@@ -139,6 +142,30 @@ test('expiry frees the order only if no QR was shown', async () => {
   }
 });
 
+test('R05: an expired payment whose QR was shown can be cancelled to free the order, unless its money is known', async () => {
+  const { key, project } = await makeProject();
+  await makeMethods(project);
+  const method = await PaymentMethod.findOne({ provider: 'maribank' });
+  const expireAfterQr = async (body) => {
+    const { body: created } = await createViaApi(context.app, key, body);
+    await selectMethod(await Payment.findOne({ publicId: created.paymentId }), method._id);
+    await Payment.updateOne({ publicId: created.paymentId }, { expiresAt: new Date(Date.now() - 1000) });
+    return created.paymentId;
+  };
+  const body = paymentBody();
+  const id = await expireAfterQr(body);
+  assert.equal((await createViaApi(context.app, key, body)).body.error.code, 'ORDER_HAS_ACTIVE_PAYMENT');
+  assert.equal((await post(key, `/payments/${id}/cancel`)).body.status, 'cancelled');
+  assert.equal((await createViaApi(context.app, key, body)).status, 201);
+  assert.equal((await CheckoutReservation.findOne({ paymentId: (await Payment.findOne({ publicId: id }))._id })).state, 'active', 'the bank room waits for the bank check');
+
+  const paid = await expireAfterQr(paymentBody());
+  await recordTransaction('maribank', { direction: 'in', amountMinor: 109_900, receiptAt: new Date(), reference: '', note: '', classification: 'checkout', paymentId: paid, confirmedDistinct: true }, { actorType: 'user', actorId: 'finance-test' });
+  const refused = await post(key, `/payments/${paid}/cancel`);
+  assert.deepEqual([refused.status, refused.body.error.code], [409, 'NOT_CANCELLABLE']);
+  assert.equal((await Payment.findOne({ publicId: paid })).holdsOrder, true);
+});
+
 test('state changes: one parallel winner, no verification, and history is append-only', async () => {
   const { key } = await makeProject();
   const { body } = await createViaApi(context.app, key);
@@ -167,7 +194,19 @@ test('methods show availability without private bank details', async () => {
   assert.doesNotMatch(JSON.stringify(body), /8765|4321|payee/i);
   assert.equal((await get(key, '/payment-methods?currency=PHP')).status, 422);
   const other = await makeProject();
-  assert.deepEqual((await get(other.key, '/payment-methods?currency=PHP&amountMinor=109900')).body.methods, []);
+  assert.deepEqual((await get(other.key, '/payment-methods?currency=PHP&amountMinor=109900')).body.methods.map((method) => method.provider), ['paypal']);
+});
+
+test('R15: a currency without any method is refused, but an earlier request can still be repeated', async () => {
+  const { key, project } = await makeProject();
+  const refused = await createViaApi(context.app, key, paymentBody({ currency: 'USD' }));
+  assert.deepEqual([refused.status, refused.body.error.code], [422, 'CURRENCY_NOT_AVAILABLE']);
+  const body = paymentBody();
+  const { body: created } = await createViaApi(context.app, key, body, 'before-removal');
+  await PaymentMethod.updateMany({}, { $pull: { projectIds: project._id } });
+  assert.equal((await createViaApi(context.app, key, paymentBody())).status, 422);
+  const again = await createViaApi(context.app, key, body, 'before-removal');
+  assert.deepEqual([again.status, again.body.paymentId], [200, created.paymentId]);
 });
 
 test('malformed JSON gets a stable error without internals', async () => {
@@ -189,7 +228,10 @@ test('admin: create a project, issue a working key, see it once, revoke it', asy
   const key = issued.text.match(/id="issued-key">([^<]+)</)[1];
   assert.match(issued.text, /Admin &lt;made&gt;/);
   assert.doesNotMatch((await agent.get(headers.location)).text, new RegExp(key));
-  assert.equal((await createViaApi(context.app, key, paymentBody({ returnUrl: 'https://made.example.test/' }))).status, 201);
+  const body = paymentBody({ returnUrl: 'https://made.example.test/' });
+  assert.equal((await createViaApi(context.app, key, body)).body.error.code, 'CURRENCY_NOT_AVAILABLE', 'a new project has no payment method yet');
+  await makeMethods({ _id: headers.location.split('/').at(-1) });
+  assert.equal((await createViaApi(context.app, key, body)).status, 201);
 
   const { _id } = await ApiCredential.findOne({ prefix: key.split('_')[2] });
   await postForm(agent, headers.location, `${headers.location}/keys/${_id}/revoke`, {});

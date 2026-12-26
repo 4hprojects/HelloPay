@@ -1,5 +1,6 @@
 // Turns payment state changes into events for the project. See docs/WEBHOOKS.md.
 import { Project } from '../projects/project.model.js';
+import { returnedMinor } from '../review/refund.model.js';
 import { WebhookDelivery } from './webhook.model.js';
 
 export const SCHEMA_VERSION = 1;
@@ -38,6 +39,7 @@ export async function enqueueEvent(payment, event, session) {
     state: payment.state,
     stateVersion: payment.version,
     amountMinor: payment.amountMinor,
+    refundedMinor: await returnedMinor(payment._id, session),
     currency: payment.currency,
     occurredAt: event.createdAt.toISOString(),
   });

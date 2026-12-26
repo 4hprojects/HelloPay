@@ -10,7 +10,7 @@ import { recordTransaction } from '../../src/modules/capacity/capacity.service.j
 import { Payment, PaymentEvent } from '../../src/modules/payments/payment.model.js';
 import { expireOverdue } from '../../src/modules/payments/payment.service.js';
 import { Project } from '../../src/modules/projects/project.model.js';
-import { approvePayment, cancelRefund, requestCorrection, requestRefund } from '../../src/modules/review/review.service.js';
+import { approvePayment, cancelRefund, confirmRefund, requestCorrection, requestRefund } from '../../src/modules/review/review.service.js';
 import { WebhookDelivery } from '../../src/modules/webhooks/webhook.model.js';
 import { attemptDelivery, claimDelivery, configureWebhook, LEASE_MS, MAX_ATTEMPTS, OVERDUE_MS, resendDelivery, RETRY_MS, rotateSecret, sign, webhookHealth } from '../../src/modules/webhooks/webhook.service.js';
 import { sendProof } from '../helpers/proofs.js';
@@ -88,7 +88,7 @@ test('each announced change queues one event without personal details, and proje
   const event = await PaymentEvent.findOne({ paymentId: payment._id });
   assert.deepEqual(JSON.parse(row.body), {
     eventId: event.eventId, type: 'payment.created', schemaVersion: 1, projectId: project.slug, paymentId: created.paymentId, orderId: body.orderId,
-    state: 'awaiting_payment', stateVersion: 1, amountMinor: 109_900, currency: 'PHP', occurredAt: event.createdAt.toISOString(),
+    state: 'awaiting_payment', stateVersion: 1, amountMinor: 109_900, refundedMinor: 0, currency: 'PHP', occurredAt: event.createdAt.toISOString(),
   });
 });
 
@@ -299,6 +299,25 @@ test('a replaced secret works next to the new one for a day', async () => {
   assert.equal(headers['x-hellopay-signature'], sign(fresh, headers['x-hellopay-timestamp'], body));
   const stored = JSON.stringify([await Project.findById(project._id).lean(), await AuditLog.find({ projectId: project._id }).lean()]);
   assert.ok(!stored.includes(old) && !stored.includes(fresh), 'secrets are stored only encrypted');
+});
+
+test('R10: a partial refund tells the project how much went back', async () => {
+  const { checkout } = await openShop();
+  await sendProof(context.app, { checkout });
+  await approve(checkout);
+  const input = async (extra) => ({ paymentId: checkout.payment._id, version: (await Payment.findById(checkout.payment._id)).version, reason: 'Customer asked for it', codeConfirmed: true, ...extra });
+  const status = async () => (await request(context.app).get(`/api/v1/payments/${checkout.payment.publicId}/status`).set('Authorization', `Bearer ${checkout.key}`)).body.refundedMinor;
+  for (const [amountMinor, total] of [[30_000, 30_000], [10_000, 40_000], [69_900, 109_900]]) {
+    const before = await status();
+    const refund = await requestRefund(await input({ amountMinor, destination: 'GCash 9876' }), ACTOR);
+    assert.equal(await status(), before, 'a planned refund does not count');
+    const transfer = await recordTransaction('maribank', { direction: 'out', amountMinor, receiptAt: new Date(), reference: '', note: '', classification: 'external', confirmedDistinct: true }, ACTOR);
+    await confirmRefund(await input({ refundId: refund._id, transferId: transfer._id }), ACTOR);
+    const last = (await rows()).at(-1);
+    assert.deepEqual([last.type, JSON.parse(last.body).refundedMinor], ['payment.refunded', total]);
+    assert.equal(await status(), total);
+  }
+  assert.deepEqual((await rows()).filter((row) => row.type === 'payment.verified').map((row) => JSON.parse(row.body).refundedMinor), [0]);
 });
 
 test('expiry is announced without anyone opening the payment, and a cancelled refund is not announced', async () => {

@@ -14,6 +14,17 @@ window.addEventListener('pageshow', (event) => {
   }
 });
 
+// Show how long the customer still has. The server decides; a wrong clock on the phone changes only this text.
+const deadline = document.querySelector('[data-deadline]');
+if (deadline) {
+  const show = () => {
+    const minutes = Math.ceil((new Date(deadline.dataset.deadline) - Date.now()) / 60_000);
+    deadline.textContent = minutes > 0 ? ` ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} left` : ' Time is up. If you paid, send your proof.';
+  };
+  show();
+  setInterval(show, 10_000);
+}
+
 const form = document.getElementById('proof-form');
 if (form) {
   const file = form.elements.proof;

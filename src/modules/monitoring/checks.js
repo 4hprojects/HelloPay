@@ -9,6 +9,7 @@ import { emailHealth } from '../email/email.service.js';
 import { EmailMessage } from '../email/email.model.js';
 import { OcrJob } from '../ocr/ocr.model.js';
 import { Payment } from '../payments/payment.model.js';
+import { ApiCredential, Project } from '../projects/project.model.js';
 import { ADAPTERS } from '../providers/providers.js';
 import { PaymentMethod } from '../providers/method.model.js';
 import { REVIEW_STATES } from '../review/review.service.js';
@@ -105,6 +106,22 @@ async function credits(now) {
   return all ? [problem('credits.unknown', old ? 'warning' : 'info', `${many(all, 'bank credit')} not explained`, 'Find out who paid. It may be a customer who is still waiting.', '/admin/limits')] : [];
 }
 
+const KEY_WARNING_MS = 14 * DAY;
+const KEY_CRITICAL_MS = 3 * DAY;
+
+/** Project keys in use that end soon. A key that its replacement took over is left out. */
+async function keys(now) {
+  const projects = new Map((await Project.find({ ...scope, enabled: true }).select('name').lean()).map((project) => [String(project._id), project.name]));
+  const all = await ApiCredential.find({ ...scope, revokedAt: null, projectId: { $in: [...projects.keys()] } }).lean();
+  const ending = all.filter((key) => key.lastUsedAt && key.expiresAt - now < KEY_WARNING_MS);
+  const replaced = (key) => now - key.lastUsedAt > 7 * DAY && all.some((other) => other.projectId.equals(key.projectId) && other.lastUsedAt && other.expiresAt - now >= KEY_WARNING_MS);
+  return ending.filter((key) => !replaced(key)).map((key) => {
+    const urgent = key.expiresAt - now <= KEY_CRITICAL_MS;
+    const name = `Key "${key.label}" of ${projects.get(String(key.projectId))}`;
+    return problem(`project.key.${key._id}`, urgent ? 'critical' : 'warning', key.expiresAt <= now ? `${name} has expired` : `${name} expires on ${formatDate(key.expiresAt)}`, 'Its checkout stops without a valid key. Create a new key, switch the project over, then revoke this one.', `/admin/projects/${key.projectId}`);
+  });
+}
+
 /** What the newest copy attempt and the newest good one say about the copies on another service. */
 export function offsiteProblems(latest, good, now) {
   const age = good ? now - good.createdAt : Infinity;
@@ -117,7 +134,7 @@ export function offsiteProblems(latest, good, now) {
 
 async function recovery(now) {
   const last = (kind) => OperationRecord.findOne({ ...scope, kind }).sort({ createdAt: -1 }).lean();
-  const [state, backup, test, integrity] = await Promise.all([SystemState.findById(config.environment).lean(), OperationRecord.findOne({ ...scope, kind: 'backup', ok: true }).sort({ createdAt: -1 }).lean(), last('restore_test'), last('integrity')]);
+  const [state, backup, test, integrity, lastTry] = await Promise.all([SystemState.findById(config.environment).lean(), OperationRecord.findOne({ ...scope, kind: 'backup', ok: true }).sort({ createdAt: -1 }).lean(), last('restore_test'), OperationRecord.findOne({ ...scope, kind: 'integrity', unfinished: { $ne: true } }).sort({ createdAt: -1 }).lean(), last('integrity')]);
   const found = [];
   if (state?.outboundHold) {
     found.push(problem('recovery.hold', 'critical', 'This is a restored copy: sending is off', 'Follow the restore steps, then turn sending on.', '/admin/health'));
@@ -138,6 +155,9 @@ async function recovery(now) {
   if (integrity && !integrity.ok) {
     found.push(problem('integrity.failed', 'critical', 'Financial records do not agree', `${integrity.detail}. Stop approving payments and contact the developer.`, '/admin/health'));
   }
+  if (lastTry?.unfinished) {
+    found.push(problem('integrity.unfinished', 'critical', 'The financial record check does not work', 'Nobody knows now whether the records agree. It tries again every 30 minutes. If this stays, contact the developer.', '/admin/health'));
+  }
   return found;
 }
 
@@ -157,7 +177,7 @@ async function machine() {
   return found;
 }
 
-export const CHECKS = { workers, receipts, reviews, updates, emails, banks, credits, recovery, machine };
+export const CHECKS = { workers, receipts, reviews, updates, emails, banks, credits, keys, recovery, machine };
 
 /** Run every check. A check that breaks is itself a problem, never silence. */
 export async function collectProblems(now = new Date(), checks = CHECKS) {

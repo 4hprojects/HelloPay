@@ -3,9 +3,12 @@ import { withTransaction } from '../../lib/database.js';
 import { AppError, isDuplicateKey } from '../../lib/errors.js';
 import { formatMoney } from '../../lib/present.js';
 import { writeAudit } from '../audit/audit.js';
+import { demandCode } from '../auth/auth.service.js';
+import { ProofAttempt } from '../evidence/proof.model.js';
 import { TransactionAllocation } from '../payments/allocation.model.js';
 import { Payment } from '../payments/payment.model.js';
 import { expireIfDue } from '../payments/payment.service.js';
+import { PAID_STATES } from '../payments/states.js';
 import {
   BankReconciliation,
   BankTransaction,
@@ -118,12 +121,20 @@ export async function capacityOf(provider, { now = new Date(), amountMinor = 1 }
 export const openReservation = (paymentId, accountId, session = null) =>
   CheckoutReservation.findOne({ paymentId, accountId, state: { $in: OPEN_STATES } }).session(session);
 
+/** True once an actual credit is matched to the payment, at any bank. It may not be verified yet. */
+export const hasMatchedCredit = async (paymentId, session = null) =>
+  Boolean(await CheckoutReservation.exists({ paymentId, state: 'matched' }).session(session));
+
 /**
  * Reserve room for a payment before its QR is shown. Must run in the caller's transaction,
  * after `ensurePeriod`. The conditional update is what prevents two checkouts from
  * together passing the cap.
  */
 export async function reserve({ payment, account, expiresAt, now }, session) {
+  // Its money already counts as gross. More room would count it twice, and a new QR invites a second transfer.
+  if (await hasMatchedCredit(payment._id, session)) {
+    throw refuse(409, 'MONEY_BEING_CHECKED', 'A transfer for this payment is already being checked. Do not pay again. Send your proof below.');
+  }
   // Every earlier QR of this payment keeps its room: the customer could still pay it.
   await CheckoutReservation.updateOne(
     { paymentId: payment._id, state: 'active', accountId: { $ne: account._id } },
@@ -218,6 +229,33 @@ export async function matchCredit(transaction, paymentPublicId, session) {
 }
 
 
+/**
+ * Every change to a bank's entries also writes the bank itself. So a bank check or month closing at the same
+ * moment conflicts instead of missing the entry. A credit inside a checked time proves that check wrong:
+ * the bank closes until its own total agrees again. Returns true then.
+ */
+async function touchAccount({ accountId, direction, receiptAt }, session) {
+  const account = await ReceivingAccount.findOneAndUpdate({ _id: accountId }, { $set: { updatedAt: new Date() } }, { session, returnDocument: 'after' });
+  if (direction !== 'in' || !account.reconciledThrough || receiptAt > account.reconciledThrough) {
+    return false;
+  }
+  await ReceivingAccount.updateOne({ _id: accountId }, { $set: { needsCheck: true, reconciledThrough: new Date(receiptAt.getTime() - 1) } }, { session });
+  return true;
+}
+
+/**
+ * Unpaid payments that a credit could belong to: same bank, exact amount, created before the money came.
+ * Only a list for a person. Equal amounts can come from different customers.
+ */
+export async function findPaymentsFor(credit) {
+  const shown = await CheckoutReservation.find({ accountId: credit.accountId, amountMinor: credit.amountMinor, createdAt: { $lte: new Date(credit.receiptAt.getTime() + 60_000) } }).sort({ _id: -1 }).limit(50).lean();
+  const matched = await CheckoutReservation.distinct('paymentId', { paymentId: { $in: shown.map((item) => item.paymentId) }, state: 'matched' });
+  const free = shown.map((item) => item.paymentId).filter((id) => !matched.some((other) => other.equals(id)));
+  const payments = await Payment.find({ _id: { $in: free }, currency: credit.currency, state: { $nin: PAID_STATES } }).sort({ _id: -1 }).limit(5).select('publicId orderId state').lean();
+  const proofs = await ProofAttempt.find({ paymentId: { $in: payments.map((payment) => payment._id) } }).sort({ _id: -1 }).select('paymentId inputReference').lean();
+  return payments.map((payment) => ({ ...payment, reference: proofs.find((proof) => proof.paymentId.equals(payment._id))?.inputReference ?? null }));
+}
+
 /** Record money that actually moved. Incoming credits always count, even past the cap. */
 export async function recordTransaction(provider, input, actor, now = new Date()) {
   const { direction, amountMinor, receiptAt, reference, note, classification, paymentId, confirmedDistinct } = input;
@@ -254,8 +292,9 @@ export async function recordTransaction(provider, input, actor, now = new Date()
       if (direction === 'in' && classification === 'checkout') {
         await matchCredit(transaction, paymentId, session);
       }
+      const recheck = await touchAccount(transaction, session);
       await writeAudit(
-        { ...actor, action: 'capacity.transaction', entityType: 'bank_transaction', entityId: String(transaction._id), after: { provider, direction, amountMinor, periodKey, classification: transaction.classification, paymentId: classification === 'checkout' ? paymentId : null } },
+        { ...actor, action: 'capacity.transaction', entityType: 'bank_transaction', entityId: String(transaction._id), after: { provider, direction, amountMinor, periodKey, classification: transaction.classification, paymentId: classification === 'checkout' ? paymentId : null, ...(recheck ? { recheck } : {}) } },
         session,
       );
       return transaction;
@@ -313,9 +352,6 @@ export async function voidTransaction(provider, transactionId, { reason, codeCon
   if (note.length < 10 || note.length > 500) {
     throw refuse(422, 'REASON_REQUIRED', 'Say what was wrong with the entry: 10 to 500 characters.');
   }
-  if (!codeConfirmed) {
-    throw refuse(422, 'CODE_REQUIRED', 'Enter a new code from your authenticator app.');
-  }
   const account = await ensureAccount(provider);
   await ensurePeriod(account._id, now);
   await withTransaction(async (session) => {
@@ -333,14 +369,13 @@ export async function voidTransaction(provider, transactionId, { reason, codeCon
     if (used) {
       throw refuse(409, 'ENTRY_IN_USE', 'A verified payment or a refund stands on this entry, so it cannot be removed.');
     }
+    await demandCode(codeConfirmed);
     await adjust(account._id, entry.periodKey, { [entry.direction === 'in' ? 'grossMinor' : 'outgoingMinor']: -entry.amountMinor }, session);
     if (entry.direction === 'in') {
       await unmatchCredit(entry, now, session);
-      const current = await ReceivingAccount.findById(account._id).session(session);
-      const before = new Date(entry.receiptAt.getTime() - 1);
-      const reconciledThrough = current.reconciledThrough && current.reconciledThrough > before ? before : current.reconciledThrough;
-      await ReceivingAccount.updateOne({ _id: account._id }, { $set: { needsCheck: true, reconciledThrough } }, { session });
+      await ReceivingAccount.updateOne({ _id: account._id }, { $set: { needsCheck: true } }, { session });
     }
+    await touchAccount(entry, session);
     await writeAudit(
       { ...actor, action: 'capacity.void', entityType: 'bank_transaction', entityId: String(entry._id), before: { provider, direction: entry.direction, amountMinor: entry.amountMinor, periodKey: entry.periodKey, classification: entry.classification }, reason: note },
       session,
@@ -413,7 +448,8 @@ export async function reconcile(provider, { coveredThrough, statementGrossMinor 
     const stateOf = new Map(payments.map((payment) => [String(payment._id), payment.state]));
     const releasable = candidates.filter((item) => {
       const state = stateOf.get(String(item.paymentId));
-      const finished = item.state === 'held' || (item.state === 'active' ? ['expired', 'cancelled'].includes(state) : state === 'rejected');
+      // A paid payment stands on its credit at one bank, so its room at any other bank is over.
+      const finished = item.state === 'held' || PAID_STATES.includes(state) || (item.state === 'active' ? ['expired', 'cancelled'].includes(state) : state === 'rejected');
       // An unexplained credit of the same amount could be this customer's money.
       const mayBePaid = unexplained.some((credit) => credit.amountMinor === item.amountMinor && credit.receiptAt >= item.createdAt - 60_000);
       return finished && !mayBePaid;
@@ -427,9 +463,9 @@ export async function reconcile(provider, { coveredThrough, statementGrossMinor 
     const ids = releasable.map((item) => item._id);
     await CheckoutReservation.updateMany({ _id: { $in: ids } }, { $set: { state: 'released', closedAt: now } }, { session });
     // No money arrived, so the customer may safely start a new checkout for the order,
-    // unless another bank still holds room for the same payment.
+    // unless another bank still holds room for the same payment, or already received its money.
     const paymentIds = releasable.map((item) => item.paymentId);
-    const stillOpen = await CheckoutReservation.distinct('paymentId', { paymentId: { $in: paymentIds }, state: { $in: OPEN_STATES } }).session(session);
+    const stillOpen = await CheckoutReservation.distinct('paymentId', { paymentId: { $in: paymentIds }, state: { $in: [...OPEN_STATES, 'matched'] } }).session(session);
     await Payment.updateMany({ _id: { $in: paymentIds, $nin: stillOpen }, state: { $in: ['expired', 'rejected'] } }, { $set: { holdsOrder: false } }, { session });
 
     await ReceivingAccount.updateOne({ _id: account._id }, { $set: { reconciledThrough: coveredThrough, needsCheck: false } }, { session });

@@ -19,6 +19,7 @@
     "env:init": "node scripts/init-env.js",
     "admin:create": "node --env-file=.env scripts/create-admin.js",
     "admin:grant": "node --env-file=.env scripts/grant-role.js",
+    "admin:reset": "node --env-file=.env scripts/reset-sign-in.js",
     "seed:demo": "node --env-file=.env scripts/seed-demo.js",
     "seed:hellorun": "node --env-file=.env scripts/seed-hellorun.js",
     "demo:checkout": "node --env-file=.env scripts/demo-checkout.js",
@@ -33,6 +34,7 @@
     "test:integration": "node --test \"tests/integration/**/*.test.js\"",
     "test:e2e": "playwright test",
     "test:load": "node --env-file=.env scripts/load-test.js",
+    "test:scale": "node --env-file=.env scripts/scale-check.js",
     "staging:smoke": "node scripts/staging-smoke.js",
     "fixtures:receipts": "node scripts/make-receipt-fixtures.js",
     "screenshots": "CAPTURE=1 playwright test"

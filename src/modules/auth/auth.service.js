@@ -140,6 +140,15 @@ export async function beginMfaEnrolment(userId) {
   return { user, secret: decrypt(user.mfa.secret, MFA_PURPOSE) };
 }
 
+const newRecoveryCodes = () => Array.from({ length: RECOVERY_CODES }, () => base32Encode(randomBytes(10)));
+const readable = (code) => code.match(/.{4}/g).join('-');
+
+async function demandPassword(user, password, context) {
+  if (!(await checkPassword(user.email, password, context))) {
+    throw new AppError(422, 'PASSWORD_WRONG', 'Your current password did not work. After several failed attempts, sign-in pauses for 15 minutes.');
+  }
+}
+
 /** Finish enrolment. Returns recovery codes once, or null when the code is wrong. */
 export async function confirmMfaEnrolment(userId, rawCode, context) {
   const user = await User.findById(userId);
@@ -151,7 +160,7 @@ export async function confirmMfaEnrolment(userId, rawCode, context) {
     await recordFailure(user, 'auth.mfa_enrol', context);
     return null;
   }
-  const codes = Array.from({ length: RECOVERY_CODES }, () => base32Encode(randomBytes(10)));
+  const codes = newRecoveryCodes();
   await withTransaction(async (session) => {
     const result = await User.updateOne(
       { _id: user._id, 'mfa.enabledAt': null },
@@ -171,13 +180,60 @@ export async function confirmMfaEnrolment(userId, rawCode, context) {
     }
     await audit(user, 'auth.mfa_enrol', 'success', context, session);
   });
-  return codes.map((code) => code.match(/.{4}/g).join('-'));
+  return codes.map(readable);
 }
 
-export async function createUser({ email, name, password, roles }, actorId = null) {
+/** Change your own password. Returns the new session version: every other session ends. */
+export async function changePassword(user, { current, password, repeat, confirm }, context) {
+  if (password !== repeat) {
+    throw new AppError(422, 'PASSWORDS_DIFFER', 'The two new passwords are not the same.');
+  }
+  if (password === current) {
+    throw new AppError(422, 'SAME_PASSWORD', 'Choose a password that is different from the current one.');
+  }
+  const passwordHash = await hashPassword(password);
+  await demandPassword(user, current, context);
+  await demandCode(confirm);
+  return withTransaction(async (session) => {
+    const { sessionVersion } = await User.findOneAndUpdate(
+      { _id: user._id },
+      { $set: { passwordHash, mustChangePassword: false }, $inc: { sessionVersion: 1 } },
+      { session, returnDocument: 'after' },
+    );
+    await audit(user, 'auth.password_change', 'success', context, session);
+    return sessionVersion;
+  });
+}
+
+/** Replace all recovery codes. Returns the new ones once. */
+export async function replaceRecoveryCodes(user, { confirm }, context) {
+  await demandCode(confirm);
+  const codes = newRecoveryCodes();
+  await withTransaction(async (session) => {
+    await User.updateOne({ _id: user._id }, { $set: { 'mfa.recoveryHashes': codes.map(sha256) } }, { session });
+    await audit(user, 'auth.recovery_codes_replaced', 'success', context, session);
+  });
+  return codes.map(readable);
+}
+
+/** Forget your own authenticator, so that a new one can be set up right away. */
+export async function replaceAuthenticator(user, { current, confirm }, context) {
+  await demandPassword(user, current, context);
+  await demandCode(confirm);
+  await withTransaction(async (session) => {
+    await User.updateOne(
+      { _id: user._id },
+      { $set: { mfa: { secret: null, enabledAt: null, lastStep: 0, recoveryHashes: [] } }, $inc: { sessionVersion: 1 } },
+      { session },
+    );
+    await audit(user, 'auth.mfa_removed', 'success', context, session);
+  });
+}
+
+export async function createUser({ email, name, password, roles, mustChangePassword = false }, actorId = null, reason = undefined) {
   const passwordHash = await hashPassword(password);
   return withTransaction(async (session) => {
-    const [user] = await User.create([{ email, name, passwordHash, roles }], { session });
+    const [user] = await User.create([{ email, name, passwordHash, roles, mustChangePassword }], { session });
     await writeAudit(
       {
         actorType: actorId ? 'user' : 'system',
@@ -186,6 +242,7 @@ export async function createUser({ email, name, password, roles }, actorId = nul
         entityType: 'user',
         entityId: String(user._id),
         after: { roles: roles.map(({ role, projectId }) => ({ role, projectId: projectId ?? null })) },
+        reason,
       },
       session,
     );
@@ -225,4 +282,20 @@ export async function confirmCode(req) {
     throw new AppError(422, 'CODE_WRONG', 'That code did not work. Each code works once, so wait for the next one.');
   }
   return true;
+}
+
+/**
+ * The code check of one form, asked at most once. Services call it after everything else is checked,
+ * because each code works once, and a transaction that is retried must not ask again.
+ */
+export function codeCheck(req) {
+  let answer = null;
+  return () => (answer ??= confirmCode(req));
+}
+
+/** Stop unless the person confirmed with a new code. `confirmed` is the answer, or a function that finds it. */
+export async function demandCode(confirmed) {
+  if (!(typeof confirmed === 'function' ? await confirmed() : confirmed)) {
+    throw new AppError(422, 'CODE_REQUIRED', 'Enter a new code from your authenticator app.');
+  }
 }

@@ -51,6 +51,33 @@ for (const part of [0, 1, 2]) {
   });
 }
 
+test('R05: after the time ends, a customer who did not pay can start again', async ({ page, server }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const checkout = await makeCheckout(server.app);
+  await reveal(checkout);
+  await Payment.updateOne({ _id: checkout.payment._id }, { expiresAt: new Date(0) });
+  await page.goto(checkout.path);
+  await page.getByRole('button', { name: 'I did not pay, start again' }).click();
+  await expect(page.locator('[data-state]')).toHaveAttribute('data-state', 'cancelled');
+  await expect(page.getByRole('link', { name: 'Return to the site to pay again' })).toHaveAttribute('href', checkout.body.returnUrl);
+  await expect(page.getByRole('button', { name: 'Send proof' })).toBeVisible();
+  await expectNoOverflow(page);
+  await expectAccessible(page);
+});
+
+test('R14: the page shows how much time is left, and says when it is over', async ({ page, server }) => {
+  const checkout = await makeCheckout(server.app);
+  await Payment.updateOne({ _id: checkout.payment._id }, { expiresAt: new Date(Date.now() + 9.5 * 60_000) });
+  await reveal(checkout);
+  await page.clock.install();
+  await page.goto(checkout.path);
+  await expect(page.getByText('10 minutes left')).toBeVisible();
+  await page.clock.fastForward(9 * 60_000);
+  await expect(page.getByText('1 minute left')).toBeVisible();
+  await page.clock.fastForward(60_000);
+  await expect(page.getByText('Time is up. If you paid, send your proof.')).toBeVisible();
+});
+
 test('T34: the whole payment works with a keyboard only', async ({ page, server }) => {
   const checkout = await makeCheckout(server.app);
   await page.goto(checkout.path);

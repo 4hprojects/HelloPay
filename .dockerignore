@@ -5,6 +5,8 @@
 !src
 !scripts/create-admin.js
 !scripts/grant-role.js
+!scripts/reset-sign-in.js
+!scripts/rekey.js
 !scripts/check-integrity.js
 !scripts/hold-restored.js
 !scripts/local-database.js

@@ -5,6 +5,7 @@ import { AuditLog } from '../../src/modules/audit/audit.js';
 import { recordTransaction, voidTransaction } from '../../src/modules/capacity/capacity.service.js';
 import { toManilaInput } from '../../src/modules/capacity/period.js';
 import { Payment } from '../../src/modules/payments/payment.model.js';
+import { PaymentMethod } from '../../src/modules/providers/method.model.js';
 import { buildCsv, buildReport, readFilters } from '../../src/modules/reports/report.service.js';
 import { approvePayment, confirmRefund, requestRefund } from '../../src/modules/review/review.service.js';
 import { sendProof } from '../helpers/proofs.js';
@@ -29,6 +30,7 @@ before(async () => {
   await confirmRefund(await input(first.payment, { refundId: refund._id, transferId: transfer._id }), ACTOR);
   second = await sendProof(context.app, { provider: 'cimb', checkout: await makeCheckout(context.app, { description: '=HYPERLINK("http://evil.example")' }) });
   await approvePayment(await input(second.payment, { creditId: (await bank('cimb'))._id }), ACTOR);
+  await PaymentMethod.create({ provider: 'paypal', currency: 'USD', displayName: 'PayPal', payeeName: 'HelloPay Test Payee', projectIds: [second.project._id] });
   await createViaApi(context.app, second.key, paymentBody({ amountMinor: 5_000, currency: 'USD' }));
   await bank('cimb', { amountMinor: 70_000, note: '@note' });
   const wrong = await bank('cimb', { amountMinor: 1_000_000 });

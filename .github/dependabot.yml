@@ -1,0 +1,29 @@
+# Weekly pull requests for new versions. The owner reads and merges them; nothing is merged by itself.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday, timezone: Asia/Manila }
+    open-pull-requests-limit: 5
+    groups:
+      small-updates:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday, timezone: Asia/Manila }
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly, day: monday, timezone: Asia/Manila }
+    ignore:
+      # Node: stay on long-term support versions, chosen by hand.
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule: { interval: weekly, day: monday, timezone: Asia/Manila }
+    ignore:
+      # A new major version of the database needs its own upgrade plan and a tested backup.
+      - dependency-name: mongo
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: redis
+        update-types: [version-update:semver-major]

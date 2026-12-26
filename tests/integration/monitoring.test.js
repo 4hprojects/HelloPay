@@ -11,7 +11,7 @@ import { User } from '../../src/modules/auth/user.model.js';
 import { BankTransaction, BankUsagePeriod, ReceivingAccount } from '../../src/modules/capacity/capacity.model.js';
 import { capacityOf, recordTransaction, reconcile, voidTransaction } from '../../src/modules/capacity/capacity.service.js';
 import { EmailMessage, EmailUsage } from '../../src/modules/email/email.model.js';
-import { ALERTS_PER_DAY, openEmail } from '../../src/modules/email/email.outbox.js';
+import { ALERTS_PER_DAY, CRITICAL_ALERTS_PER_DAY, openEmail } from '../../src/modules/email/email.outbox.js';
 import { sendNextEmail } from '../../src/modules/email/email.service.js';
 import { createMockProvider } from '../../src/modules/email/mock-provider.js';
 import { BEAT_LIMIT_MS, CHECKS, collectProblems, offsiteProblems } from '../../src/modules/monitoring/checks.js';
@@ -20,6 +20,8 @@ import { checkIntegrity } from '../../src/modules/monitoring/integrity.js';
 import { Alert, OperationRecord, SystemState, WorkerHeartbeat } from '../../src/modules/monitoring/monitor.model.js';
 import { runMonitor, startHeartbeat, syncAlerts } from '../../src/modules/monitoring/monitor.service.js';
 import { OcrJob } from '../../src/modules/ocr/ocr.model.js';
+import { ApiCredential } from '../../src/modules/projects/project.model.js';
+import { issueCredential } from '../../src/modules/projects/project.service.js';
 import { TransactionAllocation } from '../../src/modules/payments/allocation.model.js';
 import { Payment, PaymentEvent } from '../../src/modules/payments/payment.model.js';
 import { approvePayment, closeDispute, confirmRefund, openDispute, requestRefund, reversePayment } from '../../src/modules/review/review.service.js';
@@ -178,6 +180,40 @@ test('alert emails leave most of the quota to customers, and a solved problem is
   assert.equal(await sendNextEmail(provider), 'accepted');
 });
 
+test('R08: warnings cannot use up the emails for a critical alert', async () => {
+  await makeAdmin();
+  for (let index = 0; index < ALERTS_PER_DAY + 3; index += 1) {
+    await syncAlerts([one({ key: `test.${index}` })]);
+  }
+  assert.equal(await EmailMessage.countDocuments(), ALERTS_PER_DAY);
+  for (let index = 0; index < CRITICAL_ALERTS_PER_DAY + 3; index += 1) {
+    await syncAlerts([one({ key: `bad.${index}`, severity: 'critical', level: 2 })]);
+  }
+  assert.equal(await EmailMessage.countDocuments(), ALERTS_PER_DAY + CRITICAL_ALERTS_PER_DAY, 'there is still an end');
+});
+
+test('R07: project keys in use are noticed before they expire', async () => {
+  const { project, credential } = await makeProject();
+  const severities = async () => (await CHECKS.keys(new Date())).filter((item) => item.link.endsWith(String(project._id))).map((item) => item.severity);
+  const set = (key, change) => ApiCredential.updateOne({ _id: key._id }, change);
+  const inDays = (days) => new Date(Date.now() + days * DAY);
+  await set(credential, { expiresAt: inDays(1) });
+  assert.deepEqual(await severities(), [], 'a key that nobody used stops nothing');
+  for (const [days, expected] of [[15, []], [13, ['warning']], [2, ['critical']], [-1, ['critical']]]) {
+    await set(credential, { expiresAt: inDays(days), lastUsedAt: new Date() });
+    assert.deepEqual(await severities(), expected, `${days} days`);
+  }
+  const { credential: next } = await issueCredential(project, { label: 'next', scopes: ['payments:read'] }, ACTOR);
+  await set(next, { lastUsedAt: new Date() });
+  assert.deepEqual(await severities(), ['critical'], 'the old key is still in use');
+  await set(credential, { lastUsedAt: inDays(-8) });
+  assert.deepEqual(await severities(), [], 'the new key took over');
+  await set(next, { revokedAt: new Date() });
+  assert.deepEqual(await severities(), ['critical']);
+  await set(credential, { revokedAt: new Date() });
+  assert.deepEqual(await severities(), []);
+});
+
 test('several processes share one run a minute', async () => {
   const now = new Date();
   const runs = await Promise.all(Array.from({ length: 5 }, () => runMonitor(now)));
@@ -186,6 +222,36 @@ test('several processes share one run a minute', async () => {
   assert.equal(await runMonitor(new Date(now.getTime() + 61_000)), true);
   assert.equal(await OperationRecord.countDocuments({ kind: 'integrity' }), 1, 'the record check runs every six hours');
   assert.equal(await Alert.countDocuments({ key: 'worker.notifier', closedAt: null }), 1);
+});
+
+test('R04: a record check that breaks is itself an alert, and hides no other alert', async () => {
+  await makeAdmin();
+  let runs = 0;
+  const broken = { check: async () => { runs += 1; throw new Error('boom'); } };
+  const start = Date.now();
+  const at = (minutes) => new Date(start + minutes * MINUTE);
+  assert.equal(await runMonitor(at(0), broken), true);
+  const open = await Alert.distinct('key', { closedAt: null });
+  assert.ok(open.includes('worker.notifier'), 'the other checks still ran');
+  assert.ok(open.includes('integrity.unfinished'));
+  assert.ok(!open.includes('integrity.failed'), 'nothing says that the records are wrong');
+  assert.equal(await EmailMessage.countDocuments({ purpose: 'alert' }), 1);
+
+  await runMonitor(at(2), broken);
+  assert.equal(runs, 1, 'not again every minute');
+  await runMonitor(at(31), broken);
+  assert.equal(runs, 2);
+  await runMonitor(at(62));
+  assert.equal(await Alert.countDocuments({ key: 'integrity.unfinished', closedAt: null }), 0);
+});
+
+test('R04: a broken check does not hide records that were found wrong before', async () => {
+  const add = (extra) => OperationRecord.create({ kind: 'integrity', ok: false, detail: 'x', ...extra });
+  await add({});
+  await add({ unfinished: true });
+  const found = await keys('recovery');
+  assert.ok(found.includes('integrity.failed:critical'));
+  assert.ok(found.includes('integrity.unfinished:critical'));
 });
 
 test('T30: a restored copy sends nothing and opens no checkout until a person has checked it', async () => {

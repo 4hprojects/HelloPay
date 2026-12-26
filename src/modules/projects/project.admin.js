@@ -1,4 +1,5 @@
 import express from 'express';
+import { config } from '../../config/index.js';
 import { requirePermission, requireRecentAuth } from '../../middleware/auth.js';
 import { AppError } from '../../lib/errors.js';
 import { API_SCOPES, ApiCredential, Project } from './project.model.js';
@@ -55,7 +56,7 @@ export function createProjectAdminRouter() {
   };
 
   router.get('/', async (_req, res) => {
-    const projects = await Project.find().sort({ name: 1 }).lean();
+    const projects = await Project.find({ environment: config.environment }).sort({ name: 1 }).lean();
     res.render('admin/projects', { title: 'Projects', projects });
   });
 

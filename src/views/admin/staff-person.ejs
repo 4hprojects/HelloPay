@@ -1,0 +1,63 @@
+<%
+const nameOf = (id) => projects.find((project) => project._id.equals(id))?.name ?? 'unknown project';
+const roleText = (grant) => labels[grant.role] + (grant.projectId ? ` (${nameOf(grant.projectId)})` : '');
+const base = `/admin/staff/${person._id}`;
+const actions = [
+  ...(self ? [] : [person.disabledAt
+    ? ['enable', 'Turn the account on', 'The person can sign in again with the same password, authenticator and roles.', 'Turn on', 'secondary']
+    : ['disable', 'Turn the account off', 'The person is signed out at once and cannot sign in. Their name stays in the history.', 'Turn off', 'danger']]),
+  ['sign-out', 'Sign out everywhere', self ? 'This also ends your session here.' : 'Use this when a device is lost. The password and authenticator stay the same.', 'Sign out everywhere', 'secondary'],
+  ...(self ? [] : [['reset', 'Reset sign-in', 'For a lost password or authenticator. The person gets a new first password and sets up an authenticator again. Check first that the request really comes from them.', 'Reset sign-in', 'danger']]),
+];
+%>
+<%- include('../partials/admin-start', { title, section: '/admin/staff', scripts: ['copy.js'] }) %>
+<div><a href="/admin/staff">Staff</a><h1><%= person.name %></h1></div>
+<%- include('../partials/form-error', { error }) %>
+<% if (issued) { %><%- include('../partials/issued-password', { issued }) %><% } %>
+<dl class="facts narrow">
+  <div><dt>Email</dt><dd><%= person.email %></dd></div>
+  <div><dt>Account</dt><dd><span class="status <%= person.disabledAt ? 'tone-unavailable' : 'tone-success' %>"><%- icon(person.disabledAt ? 'ban' : 'check') %><%= person.disabledAt ? 'Off' : 'On' %></span></dd></div>
+  <div><dt>Two-step sign-in</dt><dd><%= person.mfa.enabledAt ? `Since ${formatDate(person.mfa.enabledAt)}` : 'Not set up yet' %></dd></div>
+  <div><dt>Added</dt><dd><%= formatDate(person.createdAt) %></dd></div>
+  <div><dt>Roles</dt><dd><%= person.roles.map(roleText).join(', ') || 'None' %></dd></div>
+</dl>
+<section class="stack narrow">
+  <h2>Change roles</h2>
+  <details><summary>Add a role</summary>
+    <form class="stack" method="post" action="<%= base %>/roles">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <%- include('../partials/role-fields', { prefix: 'grant', values: {} }) %>
+      <div class="field"><label for="grant-reason">Reason</label><input id="grant-reason" name="reason" minlength="5" maxlength="500" required></div>
+      <%- include('../partials/code-field', { prefix: 'grant' }) %>
+      <div><button class="hp-button hp-button-secondary" type="submit">Add role</button></div>
+    </form>
+  </details>
+  <% person.roles.forEach((grant, index) => { %>
+  <details><summary>Remove <%= roleText(grant) %></summary>
+    <form class="stack" method="post" action="<%= base %>/roles/remove">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="role" value="<%= grant.role %>">
+      <input type="hidden" name="projectId" value="<%= grant.projectId || '' %>">
+      <div class="field"><label for="remove-<%= index %>-reason">Reason</label><input id="remove-<%= index %>-reason" name="reason" minlength="5" maxlength="500" required></div>
+      <%- include('../partials/code-field', { prefix: `remove-${index}` }) %>
+      <div><button class="hp-button hp-button-danger" type="submit">Remove role</button></div>
+    </form>
+  </details>
+  <% }); %>
+</section>
+<section class="stack narrow">
+  <h2>Account</h2>
+  <% if (self) { %><p>This is you. Change your password and authenticator on <a href="/admin/account">My account</a>.</p><% } %>
+  <% for (const [path, heading, help, button, kind] of actions) { %>
+  <details><summary><%= heading %></summary>
+    <form class="stack" method="post" action="<%= base %>/<%= path %>">
+      <p><%= help %></p>
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="field"><label for="<%= path %>-reason">Reason</label><input id="<%= path %>-reason" name="reason" minlength="5" maxlength="500" required></div>
+      <%- include('../partials/code-field', { prefix: path }) %>
+      <div><button class="hp-button hp-button-<%= kind %>" type="submit"><%= button %></button></div>
+    </form>
+  </details>
+  <% } %>
+</section>
+<%- include('../partials/admin-end') %>

@@ -1,0 +1,20 @@
+<%- include('../partials/admin-start', { title, section: '/admin/reports' }) %>
+<div><a href="/admin/reports/months">Month end</a><h1><%= title %></h1></div>
+<% closings.forEach((closing, index) => { %><section class="stack">
+  <h2><%= index === 0 ? 'Newest closing' : `Earlier closing ${closing.revision}` %></h2>
+  <p><%= formatDate(closing.createdAt) %><% if (closing.note) { %>. <%= closing.note %><% } %></p>
+  <div class="table-scroll" role="region" aria-label="Bank money, closing <%= closing.revision %>" tabindex="0"><% if (!closing.banks.length) { %><p class="empty">No bank money.</p><% } else { %><table>
+    <thead><tr><th scope="col">Bank</th><th scope="col" class="num">Credits</th><th scope="col" class="num">Money in</th><th scope="col" class="num">Transfers out</th><th scope="col" class="num">Money out</th></tr></thead>
+    <tbody><% for (const row of closing.banks) { %><tr><td><%= row.bank %></td><td class="num"><%= row.inCount %></td><td class="num"><%= formatMoney(row.inMinor, row.currency) %></td><td class="num"><%= row.outCount %></td><td class="num"><%= formatMoney(row.outMinor, row.currency) %></td></tr><% } %></tbody></table><% } %></div>
+  <div class="table-scroll" role="region" aria-label="Verified sales, closing <%= closing.revision %>" tabindex="0"><% if (!closing.sales.length) { %><p class="empty">No verified sales.</p><% } else { %><table>
+    <thead><tr><th scope="col">Project</th><th scope="col">Received by</th><th scope="col" class="num">Payments</th><th scope="col" class="num">Verified</th><th scope="col" class="num">Refunded or reversed</th></tr></thead>
+    <tbody><% for (const row of closing.sales) { %><tr><td><%= row.project %></td><td><%= row.bank %></td><td class="num"><%= row.count %></td><td class="num"><%= formatMoney(row.verifiedMinor, row.currency) %></td><td class="num"><%= formatMoney(row.refundedMinor, row.currency) %></td></tr><% } %></tbody></table><% } %></div>
+  <% if (closing.unexplainedCount) { %><p class="muted"><%= closing.unexplainedCount %> bank <%= closing.unexplainedCount === 1 ? 'credit' : 'credits' %> for <%= formatMoney(closing.unexplainedMinor, 'PHP') %> had no explanation at that time.</p><% } %>
+</section><% }); %>
+<section class="stack">
+  <h2>Changed after the first closing</h2>
+  <div class="table-scroll" role="region" aria-label="Changed after the first closing" tabindex="0"><% if (!changes.length) { %><p class="empty">No bank entry of this month was added or removed later.</p><% } else { %><table>
+    <thead><tr><th scope="col">Bank</th><th scope="col">Bank time</th><th scope="col">Direction</th><th scope="col" class="num">Amount</th><th scope="col">Change</th></tr></thead>
+    <tbody><% for (const item of changes) { %><tr><td><%= item.bank %></td><td><%= formatDate(item.receiptAt) %></td><td><%= item.direction === 'in' ? 'In' : 'Out' %></td><td class="num"><%= formatMoney(item.amountMinor, item.currency) %></td><td><%= item.voidedAt ? `Removed ${formatDate(item.voidedAt)}: ${item.voidReason}` : `Added ${formatDate(item.createdAt)}` %></td></tr><% } %></tbody></table><% } %></div>
+</section>
+<%- include('../partials/admin-end') %>

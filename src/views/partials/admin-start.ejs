@@ -15,6 +15,7 @@
           ['/admin/emails', 'Emails', 'mail', can('emails.manage')],
           ['/admin/reports', 'Reports', 'chart-column', can('reports.read')],
           ['/admin/health', 'System health', 'activity', can('health.read')],
+          ['/admin/staff', 'Staff', 'users', can('users.manage')],
           ['/admin/audit', 'Audit log', 'shield', can('audit.read')],
         ]; %>
         <% for (const [href, label, glyph, visible] of links.filter((link) => link[3])) { %>
@@ -22,6 +23,7 @@
         <% } %>
       </ul>
     </nav>
+    <a href="/admin/account" <% if (locals.section === '/admin/account') { %>aria-current="page"<% } %>>My account</a>
     <form method="post" action="/admin/logout">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <button class="link-button" type="submit">Sign out <%= user.name %></button>

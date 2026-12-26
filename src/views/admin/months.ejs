@@ -1,0 +1,22 @@
+<%- include('../partials/admin-start', { title, section: '/admin/reports' }) %>
+<div class="stack"><div><a href="/admin/reports">Reports</a><h1>Month end</h1></div>
+<p class="muted">Closing a month keeps a fixed copy of its totals. Later corrections stay possible, and show here as a change.</p></div>
+<%- include('../partials/form-error', { error }) %>
+<div class="table-scroll" role="region" aria-label="Finished months" tabindex="0"><% if (!months.length) { %><p class="empty">No finished month has records yet.</p><% } else { %><table>
+  <thead><tr><th scope="col">Month</th><th scope="col">Status</th><th scope="col">Closed</th><th scope="col">Still to do</th></tr></thead>
+  <tbody><% for (const item of months) { const [tone, glyph, label] = !item.closing ? ['pending', 'clock', 'Not closed'] : item.changed ? ['error', 'triangle-alert', 'Changed after closing'] : ['success', 'check', 'Closed']; %><tr>
+    <td><% if (item.closing) { %><a href="/admin/reports/months/<%= item.month %>"><%= item.month %></a><% } else { %><%= item.month %><% } %></td>
+    <td><span class="status tone-<%= tone %>"><%- icon(glyph) %><%= label %></span></td>
+    <td><%= item.closing ? formatDate(item.closing.createdAt) : '' %></td>
+    <td><%= item.closing && !item.changed ? 'Nothing' : item.unchecked.length ? `Check ${item.unchecked.join(' and ')} up to the end of the month` : 'Close it' %></td>
+  </tr><% } %></tbody></table><% } %></div>
+<% const open = months.filter((item) => (!item.closing || item.changed) && !item.unchecked.length); %>
+<% if (can('reconciliation.manage') && open.length) { %><form class="stack narrow" method="post" action="/admin/reports/months">
+  <h2>Close a month</h2>
+  <p>Compare the month's report with each bank statement first.</p>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <div class="field"><label for="month">Month</label><select id="month" name="month" required><% for (const item of open) { %><option value="<%= item.month %>" <%= values.month === item.month ? 'selected' : '' %>><%= item.month %><%= item.closing ? ' (again)' : '' %></option><% } %></select></div>
+  <div class="field"><label for="note">Note</label><input id="note" name="note" maxlength="500" value="<%= values.note || '' %>" aria-describedby="note-help"><p class="muted small" id="note-help">Needed only to close a month again: say why its numbers changed.</p></div>
+  <div><button class="hp-button hp-button-primary" type="submit">Close month</button></div>
+</form><% } %>
+<%- include('../partials/admin-end') %>

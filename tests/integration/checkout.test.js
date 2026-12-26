@@ -154,6 +154,26 @@ test('T15: late proof on an expired or cancelled session goes to review', async 
   }
 });
 
+test('R05: a customer who did not pay can start again, and late proof still works', async () => {
+  const checkout = await makeCheckout(context.app);
+  const restart = (path) => http().post(`${path}/restart`).type('form').send({});
+  assert.equal((await restart(checkout.path)).status, 409, 'not while the checkout is open');
+  await choose(checkout);
+  await Payment.updateOne({ _id: checkout.payment._id }, { expiresAt: new Date(0) });
+  assert.match((await http().get(checkout.path)).text, /I did not pay, start again/);
+  assert.equal((await createViaApi(context.app, checkout.key, checkout.body)).status, 409);
+
+  assert.equal((await restart(checkout.path)).status, 303);
+  assert.equal((await restart(checkout.path)).status, 303, 'a repeated press is not an error');
+  const after = await reload(checkout.payment);
+  assert.deepEqual([after.state, after.holdsOrder], ['cancelled', false]);
+  const page = await http().get(checkout.path);
+  assert.match(page.text, /Return to the site to pay again/);
+  assert.doesNotMatch(page.text, /I did not pay/);
+  assert.equal((await createViaApi(context.app, checkout.key, checkout.body)).status, 201);
+  assert.equal((await sendProof(checkout, await receipt())).body.status, 'review_required');
+});
+
 test('late proof still works when the order already has a replacement payment', async () => {
   const checkout = await makeCheckout(context.app);
   await choose(checkout);
@@ -186,8 +206,8 @@ test('corrections need a new image and stop at the attempt limit', async () => {
 
 test('T16: with every method off, checkout says so and shows no QR', async () => {
   const { project, key } = await makeProject();
-  await PaymentMethod.updateMany({}, { $pull: { projectIds: project._id } });
   const { body } = await createViaApi(context.app, key, paymentBody());
+  await PaymentMethod.updateMany({}, { $pull: { projectIds: project._id } });
   const page = await http().get(new URL(body.checkoutUrl).pathname);
   assert.match(page.text, /No payment method is available right now/);
   assert.doesNotMatch(page.text, /qr\.png/);

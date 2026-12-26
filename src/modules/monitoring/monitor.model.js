@@ -43,7 +43,7 @@ alertSchema.index({ environment: 1, closedAt: -1 });
 
 export const OPERATIONS = Object.freeze(['backup', 'offsite', 'restore_test', 'integrity']);
 const operationSchema = new mongoose.Schema(
-  { environment: { type: String, default: config.environment }, kind: { type: String, enum: OPERATIONS, required: true }, ok: { type: Boolean, required: true }, detail: { type: String, default: '' } },
+  { environment: { type: String, default: config.environment }, kind: { type: String, enum: OPERATIONS, required: true }, ok: { type: Boolean, required: true }, unfinished: { type: Boolean }, detail: { type: String, default: '' } },
   { collection: 'operation_records', timestamps: { createdAt: true, updatedAt: false }, versionKey: false },
 );
 operationSchema.index({ environment: 1, kind: 1, createdAt: -1 });

@@ -16,6 +16,20 @@ export function parseManilaTime(text) {
 
 export const toManilaInput = (date) => new Date(date.getTime() + OFFSET_MS).toISOString().slice(0, 16);
 
+/**
+ * Optional whole Manila days from a filter form. `match` is empty when neither day is given,
+ * and `error` is set when a day is not a real date or the order is wrong.
+ */
+export function readDays({ from, to }) {
+  const values = { from: String(from ?? ''), to: String(to ?? '') };
+  const [start, last] = [values.from, values.to].map((day) => (day ? parseManilaTime(`${day}T00:00`) : undefined));
+  if (start === null || last === null || (start && last && last < start)) {
+    return { ...values, match: {}, error: 'Choose a first day that is not after the last day.' };
+  }
+  const createdAt = { ...(start ? { $gte: start } : {}), ...(last ? { $lt: new Date(last.getTime() + 86_400_000) } : {}) };
+  return { ...values, match: start || last ? { createdAt } : {}, error: null };
+}
+
 /** First moment of the month after `key`. */
 export function nextPeriodStart(key) {
   const [year, month] = key.split('-').map(Number);

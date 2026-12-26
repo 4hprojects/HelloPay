@@ -92,7 +92,7 @@ export function createMethodAdminRouter() {
       provider,
       version: method?.version ?? 0,
       values,
-      projects: await Project.find().sort({ name: 1 }).lean(),
+      projects: await Project.find({ environment: config.environment }).sort({ name: 1 }).lean(),
       error: error?.message ?? null,
     });
   }

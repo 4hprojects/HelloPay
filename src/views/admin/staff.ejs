@@ -1,0 +1,29 @@
+<%
+const nameOf = (id) => projects.find((project) => project._id.equals(id))?.name ?? 'unknown project';
+%>
+<%- include('../partials/admin-start', { title, section: '/admin/staff', scripts: ['copy.js'] }) %>
+<div class="stack"><h1>Staff</h1><p class="muted">People who can sign in here. Look through this list every month, and turn off accounts that nobody needs.</p></div>
+<%- include('../partials/form-error', { error }) %>
+<% if (issued) { %><%- include('../partials/issued-password', { issued }) %><% } %>
+<div class="table-scroll" role="region" aria-label="Staff" tabindex="0">
+  <table>
+    <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Roles</th><th scope="col">Account</th><th scope="col">Two-step sign-in</th></tr></thead>
+    <tbody><% for (const person of people) { %>
+      <tr><td><a href="/admin/staff/<%= person._id %>"><%= person.name %></a></td><td><%= person.email %></td>
+      <td><%= person.roles.map((grant) => labels[grant.role] + (grant.projectId ? ` (${nameOf(grant.projectId)})` : '')).join(', ') || 'None' %></td>
+      <td><span class="status <%= person.disabledAt ? 'tone-unavailable' : 'tone-success' %>"><%- icon(person.disabledAt ? 'ban' : 'check') %><%= person.disabledAt ? 'Off' : 'On' %></span></td>
+      <td><%= person.mfa.enabledAt ? 'Set up' : 'Not yet' %></td></tr>
+    <% } %></tbody>
+  </table>
+</div>
+<form class="stack narrow" method="post" action="/admin/staff">
+  <h2>Add a person</h2>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <div class="field"><label for="name">Name</label><input id="name" name="name" maxlength="120" autocomplete="off" value="<%= values.name || '' %>" required></div>
+  <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" maxlength="254" autocomplete="off" value="<%= values.email || '' %>" required></div>
+  <%- include('../partials/role-fields', { prefix: 'add', values }) %>
+  <div class="field"><label for="reason">Reason</label><input id="reason" name="reason" minlength="5" maxlength="500" value="<%= values.reason || '' %>" required></div>
+  <%- include('../partials/code-field', { prefix: 'add' }) %>
+  <div><button class="hp-button hp-button-primary" type="submit">Add person</button></div>
+</form>
+<%- include('../partials/admin-end') %>

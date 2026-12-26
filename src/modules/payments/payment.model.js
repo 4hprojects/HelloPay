@@ -43,6 +43,8 @@ paymentSchema.index({ publicId: 1 }, { unique: true });
 paymentSchema.index({ tokenHash: 1 }, { unique: true });
 paymentSchema.index({ environment: 1, state: 1, expiresAt: 1 });
 paymentSchema.index({ environment: 1, projectId: 1, createdAt: -1 });
+paymentSchema.index({ environment: 1, orderId: 1 }); // staff search
+paymentSchema.index({ environment: 1, 'customer.email': 1 });
 
 const eventSchema = new mongoose.Schema(
   {

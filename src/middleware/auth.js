@@ -63,6 +63,10 @@ export async function requireUser(req, res, next) {
   req.user = user;
   res.locals.user = user;
   res.locals.can = (permission) => can(user, permission);
+  if (user.mustChangePassword && !/^\/(account(\/|$)|logout$)/.test(req.path)) {
+    res.redirect(303, '/admin/account');
+    return;
+  }
   next();
 }
 

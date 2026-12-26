@@ -7,7 +7,7 @@ HTTPS JSON, project-scoped server credentials, separate test/live keys. Authoriz
 | POST /api/v1/payments | orderId, description, amountMinor, currency, customer{id,email}, allowlisted returnUrl; returns paymentId, state, checkoutUrl, expiry |
 | GET /api/v1/payments/:id | authorized project payment, masked details |
 | GET /api/v1/payments/:id/status | state, version, verifiedAt, notification status where appropriate |
-| POST /api/v1/payments/:id/cancel | cancel eligible unpaid session; do not discard evidence/received money |
+| POST /api/v1/payments/:id/cancel | cancel an unpaid session, open or expired; refused after proof or once a transfer is matched; do not discard evidence/received money |
 | GET /api/v1/payment-methods | project/currency/amount eligible methods, no private credentials |
 | POST /checkout/:token/method | secure customer token, atomic reserve and display selected QR |
 | POST /checkout/:token/proofs | multipart image + reference; attemptId, status; rate limit |

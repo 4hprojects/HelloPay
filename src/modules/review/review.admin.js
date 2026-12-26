@@ -6,7 +6,7 @@ import { logger } from '../../lib/logger.js';
 import { parseMoney, plainMoney } from '../../lib/money.js';
 import { requirePermission, requireRecentAuthFor } from '../../middleware/auth.js';
 import { writeAudit } from '../audit/audit.js';
-import { confirmCode } from '../auth/auth.service.js';
+import { codeCheck } from '../auth/auth.service.js';
 import { can, projectFilter } from '../auth/roles.js';
 import { BankTransaction } from '../capacity/capacity.model.js';
 import { EmailMessage } from '../email/email.model.js';
@@ -194,8 +194,7 @@ export function createReviewRouter() {
     async (req, res) => {
       const payment = await findPayment(req);
       try {
-        const codeConfirmed = await confirmCode(req);
-        await work(req, { paymentId: payment._id, version: Number(req.body.version), reason: req.body.reason, codeConfirmed });
+        await work(req, { paymentId: payment._id, version: Number(req.body.version), reason: req.body.reason, codeConfirmed: codeCheck(req) });
       } catch (error) {
         if (!(error instanceof AppError) || error.status === 404) {
           throw error;

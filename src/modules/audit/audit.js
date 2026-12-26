@@ -22,6 +22,8 @@ const schema = new mongoose.Schema(
 );
 schema.index({ entityType: 1, entityId: 1, createdAt: -1 });
 schema.index({ createdAt: -1 });
+schema.index({ environment: 1, action: 1, _id: -1 });
+schema.index({ environment: 1, actorId: 1, _id: -1 });
 schema.plugin(appendOnly);
 
 export const AuditLog = mongoose.model('AuditLog', schema);

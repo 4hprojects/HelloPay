@@ -75,6 +75,12 @@ export async function makeProject({ scopes = ['payments:create', 'payments:read'
     { slug: `shop-${counter}`, name: `Shop ${counter}`, origins: 'https://shop.example.test', supportEmail: 'help@example.test' },
     TEST_ACTOR,
   );
+  // A project needs a method before it can create payments. This one is never available, so nothing can be paid.
+  await PaymentMethod.updateOne(
+    { provider: 'paypal', currency: 'PHP', environment: 'test' },
+    { $setOnInsert: { currency: 'PHP', enabled: true, payeeName: 'HelloPay Test Payee', displayName: 'PayPal', maskedAccount: null }, $addToSet: { projectIds: project._id } },
+    { upsert: true },
+  );
   const { key, credential } = await issueCredential(project, { label: 'test', scopes }, TEST_ACTOR);
   return { project, key, credential };
 }
@@ -107,7 +113,7 @@ export async function makeMethods(project) {
   }
   for (const provider of ['maribank', 'cimb']) {
     const { _id } = await ensureAccount(provider);
-    await ReceivingAccount.updateOne({ _id }, { reconciledThrough: new Date() }); // banks start closed until checked
+    await ReceivingAccount.updateOne({ _id }, { reconciledThrough: new Date(), needsCheck: false }); // banks start closed until checked
   }
 }
 

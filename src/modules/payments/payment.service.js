@@ -5,6 +5,8 @@ import { withTransaction } from '../../lib/database.js';
 import { AppError, isDuplicateKey, notFound } from '../../lib/errors.js';
 import { enqueueEmail } from '../email/email.outbox.js';
 import { enqueueEvent } from '../webhooks/outbox.js';
+import { CheckoutReservation } from '../capacity/capacity.model.js';
+import { PaymentMethod } from '../providers/method.model.js';
 import { TransactionAllocation } from './allocation.model.js';
 import { Payment, PaymentEvent } from './payment.model.js';
 import { canTransition } from './states.js';
@@ -59,6 +61,11 @@ export async function createPayment({ project, input, requestHash, idempotencyKe
   }
   if (!project.enabled) {
     throw new AppError(403, 'PROJECT_DISABLED', 'New checkouts are paused for this project.');
+  }
+
+  // Without any method in this currency nobody could ever pay. A method that is only turned off can come back.
+  if (!(await PaymentMethod.exists({ environment: config.environment, projectIds: project._id, currency: input.currency }))) {
+    throw new AppError(422, 'CURRENCY_NOT_AVAILABLE', `This project has no payment method for ${input.currency}.`);
   }
 
   const token = randomToken(32);
@@ -179,16 +186,30 @@ export async function findProjectPayment(project, publicId) {
   return expireIfDue(payment);
 }
 
-/** The project gives up an unpaid session. Late proof is still accepted afterwards. */
-export async function cancelPayment(project, publicId, actor) {
-  const payment = await findProjectPayment(project, publicId);
+/**
+ * Give up an unpaid session and free its order. Bank room stays counted until the next bank check,
+ * and late proof is still accepted, because the customer may have paid after all.
+ */
+async function giveUp(payment, from, actor, reason) {
   if (payment.state === 'cancelled') {
     return payment;
   }
-  if (payment.state !== 'awaiting_payment') {
-    throw new AppError(409, 'NOT_CANCELLABLE', 'Only an unpaid, open payment can be cancelled.', { status: payment.state });
+  if (!from.includes(payment.state)) {
+    throw new AppError(409, 'NOT_CANCELLABLE', 'Only an unpaid payment without proof can be cancelled.', { status: payment.state });
   }
-  return withTransaction((session) =>
-    transition(payment, 'cancelled', { actor, reason: 'Cancelled by project', set: { holdsOrder: false } }, session),
-  );
+  return withTransaction(async (session) => {
+    if (await CheckoutReservation.exists({ paymentId: payment._id, state: 'matched' }).session(session)) {
+      throw new AppError(409, 'NOT_CANCELLABLE', 'A transfer for this payment is already being checked, so it cannot be cancelled.', { status: payment.state });
+    }
+    return transition(payment, 'cancelled', { actor, reason, set: { holdsOrder: false } }, session);
+  });
 }
+
+/** The project gives up an unpaid session. */
+export async function cancelPayment(project, publicId, actor) {
+  return giveUp(await findProjectPayment(project, publicId), ['awaiting_payment', 'expired'], actor, 'Cancelled by project');
+}
+
+/** The customer says that they did not pay before the time ended, and wants a new checkout. */
+export const restartPayment = (payment) =>
+  giveUp(payment, ['expired'], { actorType: 'customer', actorId: null }, 'Customer did not pay and starts again');

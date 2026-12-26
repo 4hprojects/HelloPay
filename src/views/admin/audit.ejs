@@ -1,13 +1,25 @@
 <%- include('../partials/admin-start', { title, section: '/admin/audit' }) %>
-<div class="stack"><h1>Audit log</h1><p class="muted">Latest 100 entries. Entries cannot be edited or deleted here.</p></div>
+<div class="stack"><h1>Audit log</h1><p class="muted">Newest first. Entries cannot be edited or deleted here.</p></div>
+<form class="stack" method="get" action="/admin/audit">
+  <%- include('../partials/form-error', { error }) %>
+  <div class="filters">
+    <div class="field"><label for="action">Action</label><select id="action" name="action"><option value="">All</option><% for (const name of actions) { %><option value="<%= name %>" <%= name === filters.action ? 'selected' : '' %>><%= name %></option><% } %></select></div>
+    <div class="field"><label for="person">Person</label><select id="person" name="person"><option value="">All</option><% for (const user of people) { %><option value="<%= user._id %>" <%= String(user._id) === filters.person ? 'selected' : '' %>><%= user.name %></option><% } %></select></div>
+    <div class="field"><label for="item">Item ID, such as a payment ID</label><input id="item" name="item" type="search" maxlength="100" spellcheck="false" autocapitalize="off" value="<%= filters.item %>"></div>
+    <div class="field"><label for="from">First day</label><input id="from" name="from" type="date" value="<%= filters.from %>"></div>
+    <div class="field"><label for="to">Last day</label><input id="to" name="to" type="date" value="<%= filters.to %>"></div>
+  </div>
+  <div class="row"><button class="hp-button hp-button-secondary" type="submit">Filter</button><a href="/admin/audit">Clear</a></div>
+</form>
 <div class="table-scroll" role="region" aria-label="Audit entries" tabindex="0">
-  <table>
+  <% if (!entries.length) { %><p class="empty">No entries match.</p><% } else { %><table>
     <thead><tr><th scope="col">Time</th><th scope="col">Action</th><th scope="col">Result</th><th scope="col">Actor</th><th scope="col">Item</th><th scope="col">Reason</th></tr></thead>
     <tbody>
       <% for (const entry of entries) { %>
-        <tr><td><%= formatDate(entry.createdAt) %></td><td class="mono"><%= entry.action %></td><td><%= entry.outcome %></td><td><%= entry.actorType %> <span class="mono"><%= (entry.actorId || '').slice(-6) %></span></td><td><%= entry.entityType %> <span class="mono"><%= (entry.entityId || '').slice(-16) %></span></td><td><%= entry.reason || '' %></td></tr>
+        <tr><td><%= formatDate(entry.createdAt) %></td><td class="mono"><%= entry.action %></td><td><%= entry.outcome %></td><td><% if (entry.actorType === 'user' && names.has(entry.actorId)) { %><%= names.get(entry.actorId) %><% } else { %><%= entry.actorType %> <span class="mono"><%= (entry.actorId || '').slice(-6) %></span><% } %></td><td><%= entry.entityType %> <% if (entry.entityId) { %><a class="mono" href="/admin/audit?item=<%= encodeURIComponent(entry.entityId) %>"><%= entry.entityId.slice(-16) %></a><% } %></td><td><%= entry.reason || '' %></td></tr>
       <% } %>
     </tbody>
-  </table>
+  </table><% } %>
 </div>
+<% if (next) { %><p><a href="/admin/audit?<%= next %>">Older entries</a></p><% } %>
 <%- include('../partials/admin-end') %>

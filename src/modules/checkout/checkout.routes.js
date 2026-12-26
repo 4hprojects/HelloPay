@@ -5,6 +5,8 @@ import { config } from '../../config/index.js';
 import { AppError, notFound } from '../../lib/errors.js';
 import { inTurn } from '../../lib/in-turn.js';
 import { noStore, sameOrigin } from '../../middleware/security.js';
+import { hasMatchedCredit } from '../capacity/capacity.service.js';
+import { restartPayment } from '../payments/payment.service.js';
 import { canSubmitProof, submitProof } from '../evidence/proof.service.js';
 import { listMethods } from '../providers/providers.js';
 import { findCheckout, selectMethod } from './checkout.service.js';
@@ -49,7 +51,8 @@ export function createCheckoutRouter(limiters) {
     const { payment, project } = error ? await findCheckout(req.params.token) : req.checkout;
     const methods = await listMethods(payment);
     const selected = methods.find((method) => method._id.equals(payment.methodId)) ?? null;
-    const choosing = payment.state === 'awaiting_payment' && (!selected || req.query.change === '1');
+    const beingChecked = await hasMatchedCredit(payment._id);
+    const choosing = payment.state === 'awaiting_payment' && !beingChecked && (!selected || req.query.change === '1');
     res.status(error?.status ?? 200).render('checkout/checkout', {
       title: `Pay ${project.name}`,
       base: `/checkout/${req.params.token}`,
@@ -58,6 +61,7 @@ export function createCheckoutRouter(limiters) {
       methods,
       selected,
       choosing,
+      beingChecked,
       error,
       reference,
       canSubmitProof: canSubmitProof(payment),
@@ -78,7 +82,7 @@ export function createCheckoutRouter(limiters) {
   router.get('/qr.png', async (req, res) => {
     const { payment } = req.checkout;
     const selected = (await listMethods(payment)).find((method) => method._id.equals(payment.methodId));
-    if (payment.state !== 'awaiting_payment' || !payment.qrShownAt || !selected?.usable) {
+    if (payment.state !== 'awaiting_payment' || !payment.qrShownAt || !selected?.usable || (await hasMatchedCredit(payment._id))) {
       throw notFound();
     }
     res.type('png');
@@ -92,6 +96,19 @@ export function createCheckoutRouter(limiters) {
     try {
       // Customers of one bank share a counter, so a rush for the same bank goes one by one.
       await inTurn(`method:${req.body?.method}`, () => selectMethod(req.checkout.payment, req.body?.method));
+    } catch (error) {
+      if (!(error instanceof AppError)) {
+        throw error;
+      }
+      await renderCheckout(req, res, { error });
+      return;
+    }
+    res.redirect(303, `/checkout/${req.params.token}`);
+  });
+
+  router.post('/restart', async (req, res) => {
+    try {
+      await restartPayment(req.checkout.payment);
     } catch (error) {
       if (!(error instanceof AppError)) {
         throw error;

@@ -1,6 +1,6 @@
 # Release review (HP-12)
 
-Run on 24 December 2026 on one development computer, in the local sandbox, with synthetic data. It does not approve live use.
+Run on 24 December 2026 on one development computer, in the local sandbox, with synthetic data. It does not approve live use. The security and load parts were brought up to date on 25 December 2026, after the improvement phases IMP-1 to IMP-6.
 
 ## Security
 
@@ -18,11 +18,14 @@ Run on 24 December 2026 on one development computer, in the local sandbox, with 
 | Email over the quota | Shared counter, sending stops when usage is unknown | email.test.js (T19 to T23) |
 | Stolen admin session | Required codes, lockout, short sessions, new code for risky actions | auth.test.js |
 | Lost data | Encrypted backup, compared restore, restored copy on hold | rehearse-restore.sh (T30) |
+| Former or compromised staff account | Turn off, sign out everywhere, remove roles or reset sign-in on the Staff page. The last Super Admin is protected | staff.test.js |
+| Leaked encryption key | The key can be replaced and all data closed again | rekey.test.js, staging smoke test |
+| Changed build parts | Images and CI actions pinned to exact content | supply-chain.test.js |
 | Redis lost | Limited pages answer 503 and recover alone. Payments and jobs are not in Redis | security.test.js, live stop and restart |
 
 `npm audit` reports 0 known vulnerabilities. No key or secret was found in the Git history.
 
-Not done: an independent penetration test, a review of the hosting setup, and a user page for managing admins (scripts are used instead).
+Not done: an independent penetration test, and a review of the hosting setup.
 
 ## Load (T35)
 
@@ -30,18 +33,20 @@ Not done: an independent penetration test, a review of the hosting setup, and a 
 
 | Step | p95 | Target |
 |---|---|---|
-| Open checkout | 143 ms | 2 s |
-| Choose a bank and reserve | 977 ms | 2 s |
-| Show QR | 56 ms | 2 s |
-| Open checkout while receipts are read | 65 ms | 2 s |
-| Approval to first project update | 972 ms | 10 s |
-| Send a receipt | 2,955 ms | none set |
+| Open checkout | 120 ms | 2 s |
+| Choose a bank and reserve | 1,124 ms | 2 s |
+| Show QR | 55 ms | 2 s |
+| Open checkout while receipts are read | 61 ms | 2 s |
+| Approval to first project update | 878 ms | 10 s |
+| Send a receipt | 1,864 ms | none set |
 
-One receipt worker read 24 waiting receipts in 23.5 s, about one a second. Real photos may take longer.
+One receipt worker read 24 waiting receipts in 22.0 s, about one a second. Real photos may take longer.
 
 The first run failed: 20 customers choosing the same bank waited up to 4.3 s, because their transactions collided. The web server now handles choices for one bank in turn. The database still enforces the limit.
 
-These numbers say nothing about a small server. Repeat the test on the real host.
+`npm run test:scale` reads 60,000 payments, about five years of records: the financial record check takes about 3 s, a report for one year 0.3 s, a payments file for one year 0.6 s, and lists and searches under 0.2 s.
+
+These numbers say nothing about a small server. Repeat both tests on the real host.
 
 ## Owner acceptance checklist
 
@@ -55,7 +60,9 @@ Do these yourself in the sandbox. HP-12 closes when each one is acceptable to yo
 6. Read System health, Reports and one CSV file.
 7. Pay a HelloRun shop order through HelloPay (steps in INTEGRATION_GUIDE.md).
 8. Follow the restore steps in OPERATIONS.md once.
-9. Approve the look of the checkout, admin pages and emails.
+9. Add a person on the Staff page, then turn the account off.
+10. Close last month under Reports, Month end.
+11. Approve the look of the checkout, admin pages and emails.
 
 ## Needed before live use (HP-13)
 
@@ -65,4 +72,5 @@ Do these yourself in the sandbox. HP-12 closes when each one is acceptable to yo
 - One chosen database with scheduled, off-site backups.
 - A decision on the shared Resend account, then a real sending adapter and test.
 - Tests with real, redacted receipts and one real bank statement.
+- A push to GitHub and one good run of the weekly Recovery job.
 - Owner sign-off on this page and a separate release approval.

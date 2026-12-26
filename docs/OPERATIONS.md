@@ -12,10 +12,13 @@ How to run HelloPay day to day, and what to do when something breaks. Commands h
 ## Every month
 1. On the first day, check each bank up to 11:59 PM on the last day of the old month. Then check the new month.
 2. Open **Reports** for the old month. Compare the money in and out with each bank statement.
-3. Download the payments, refunds and bank files and keep them with your accounting records.
-4. Run `npm run db:rehearse`, and look at who has an admin account.
+3. On **Reports**, open **Month end** and close the month. HelloPay keeps a fixed copy of its totals.
+4. Download the payments, refunds and bank files and keep them with your accounting records.
+5. Run `npm run db:rehearse`, and look at who has an admin account on the Staff page. Turn off accounts that nobody needs.
 
-Reports read the live records. If a wrong bank entry is removed later, an old month changes too. The downloaded files are the only fixed copy: a locked month-end snapshot is not built.
+Reports read the live records. If a bank entry of a closed month is added or removed later, Month end shows "Changed after closing" and lists the entry. Check that bank again up to the end of the month, then close the month again with a reason. The earlier copies stay.
+
+A credit that is typed in late, for a time that was already checked, closes that bank to new checkouts until its total is checked again.
 
 ## What is watched
 Checks run once a minute in the web server and in the notification worker, so one of them can report the other.
@@ -38,12 +41,25 @@ New alerts marked urgent or "needs attention" also go by email to every Super Ad
 ## Backups
 `npm run db:backup` writes an encrypted copy of the local database and the proof images to `backups/`. It refuses when `MONGODB_URI` names another database, because it would then save the wrong data.
 
-- Keep `BACKUP_PASSPHRASE` and `ENCRYPTION_KEY` somewhere other than this machine. Without both, a backup is useless.
+- Keep `BACKUP_PASSPHRASE`, `ENCRYPTION_KEY` and, once it is set, `HASH_KEY` somewhere other than this machine. Without both, a backup is useless.
 - Staging does the next two points by itself, see DEPLOYMENT.md.
 - Copy the backups to another machine. That is not automatic, and old backups are never deleted.
 - Nothing runs backups by itself yet. Example for cron, every day at 02:00: `0 2 * * * cd /path/to/HelloPay && npm run db:backup`
 
 `npm run db:check` proves that the financial records and proof images agree. It only reads.
+
+## Replacing the encryption key
+Do this when `ENCRYPTION_KEY` may have leaked, or when somebody who knew it leaves. On staging:
+
+1. `bash scripts/staging.sh key-new` writes a new key and keeps the old one for reading. Save the new key away from the machine.
+2. `bash scripts/staging.sh up` starts every service with both keys.
+3. `bash scripts/staging.sh rekey` makes a backup, then closes all data and proof images again with the new key. It can be run again if it stops. It must end with `PASSED: no stored value needs an old key`.
+4. Save the old key with the date, away from the machine. **Backups made before step 3 need it.** To restore one, put the old key in `STAGING_ENCRYPTION_KEYS_OLD` first.
+5. Empty `STAGING_ENCRYPTION_KEYS_OLD` in `.env.staging` and run `up` again.
+
+Never change or remove `STAGING_HASH_KEY`. With another value, HelloPay no longer finds receipts and references that were used before.
+
+This does not replace secrets that somebody may already have read with the old key. After a leak, also replace project keys and signing secrets, reset the authenticators on the Staff page, and change `STAGING_SESSION_SECRET`.
 
 ## Restoring
 Target: lose at most 24 hours of data, and be back within 4 hours. Both are provisional.

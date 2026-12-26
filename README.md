@@ -3,7 +3,7 @@
 Approved planning baseline v1.0, 12 December 2026. Internal payment orchestration for 4HProjects and its Hello ecosystem. Proposed checkout URL: https://hellopay.hellodeploy.online (not verified deployed).
 
 ## Start here
-Read AGENTS.md, then docs/IMPLEMENTATION_PLAN.md for phase status. HP-00 to HP-12 are built, with owner acceptance open: a local sandbox with admin sign-in, a payment API, customer checkout, monthly bank limits, receipt reading with automatic checks, approval, refund, dispute and reversal records based on bank money, signed updates to projects, customer emails through a pretend sender, reports, and health alerts. It cannot take real money or send real email, and HelloRun is connected only on a local branch. See docs/RELEASE_REVIEW.md for what live use still needs.
+Read AGENTS.md, then docs/IMPLEMENTATION_PLAN.md for phase status. HP-00 to HP-12 and the improvement phases IMP-1 to IMP-6 are built, with owner acceptance open: a local sandbox with admin sign-in, a payment API, customer checkout, monthly bank limits, receipt reading with automatic checks, approval, refund, dispute and reversal records based on bank money, signed updates to projects, customer emails through a pretend sender, reports with a month-end copy, staff accounts, and health alerts. It cannot take real money or send real email, and HelloRun is connected only on a local branch. See docs/RELEASE_REVIEW.md for what live use still needs.
 
 ## Run it locally
 Needs Docker and Node 22.13 or later (`nvm use`).
@@ -35,6 +35,7 @@ npx playwright install chromium-headless-shell
 npm run test:e2e         # browser, accessibility and layout
 npm run screenshots      # browser suite, and refreshes docs/screenshots/
 npm run test:load        # speed with many customers, on its own temporary database
+npm run test:scale       # speed of reports and checks with about five years of records
 npm run staging:smoke    # the whole staging stack in containers, removed afterwards
 npm run db:check         # financial records and proof images agree (only reads)
 npm run db:rehearse      # encrypted backup, restore and comparison
